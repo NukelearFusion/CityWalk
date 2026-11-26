@@ -4,6 +4,7 @@ import { formatHours } from './format';
 
 /** "Food" — the stop's own category, or the theme of its route. */
 export function stopKind(stop: ItineraryStop, itinerary: Itinerary, { t }: I18n): string | null {
+  if (stop.categoryIds?.length) return stop.categoryIds.map((id) => t.apiCategories[id]).join(' · ');
   if (stop.category) return t.stopCategories[stop.category];
   return itinerary.routeCategory ? t.categories[itinerary.routeCategory] : null;
 }
@@ -11,8 +12,8 @@ export function stopKind(stop: ItineraryStop, itinerary: Itinerary, { t }: I18n)
 /** "Food · 40 min"; falls back to the description when no metadata exists. */
 export function stopMeta(stop: ItineraryStop, itinerary: Itinerary, i18n: I18n): string {
   const parts = [
-    stop.category ? i18n.t.stopCategories[stop.category] : null,
-    stop.visitMinutes ? formatHours(stop.visitMinutes, i18n) : null,
+    stopKind(stop, itinerary, i18n),
+    stop.visitMinutes !== undefined ? formatHours(stop.visitMinutes, i18n) : null,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(' · ') : stop.description;
 }

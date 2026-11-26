@@ -1,4 +1,5 @@
 import type { StyleProp, ViewStyle } from 'react-native';
+import type { CuratedRoute } from '@/types/api';
 
 export interface MapPoint {
   id: string;
@@ -9,6 +10,7 @@ export interface MapPoint {
 }
 
 export interface RouteMapProps {
+  geometry?: CuratedRoute['geometry'];
   points: MapPoint[];
   style?: StyleProp<ViewStyle>;
   /** Disables gestures for previews embedded in a scrolling screen. */

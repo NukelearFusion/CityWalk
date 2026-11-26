@@ -3,7 +3,6 @@ import type { I18n } from '@/i18n';
 import type { Interest } from '@/types/domain';
 import type { Itinerary } from '@/types/itinerary';
 import type { BudgetTier, Plan } from '@/types/plan';
-import { withWalkingTimes } from './itinerary';
 
 /** Budget tiers: the range shown on the card and the amount a tap selects. */
 export const BUDGET_TIERS: readonly { tier: BudgetTier; min: number; amount: number }[] = [
@@ -31,6 +30,7 @@ export function interestList(interests: readonly Interest[], { t }: I18n): strin
 
 /** "Sights & Flavours of Poznań" — a name for a generated route. */
 export function planTitle(plan: Plan, { t, format }: I18n): string {
+  if (plan.title) return plan.title;
   const parts = plan.interests.includes('MIXED')
     ? t.plan.titleMixed
     : plan.interests
@@ -54,25 +54,24 @@ export function itineraryFromPlan(plan: Plan, i18n: I18n): Itinerary {
     backHref: '/plan/route',
     title: planTitle(plan, i18n),
     cityName: plan.city.name,
-    stops: withWalkingTimes(
-      plan.stops.map((stop) => ({
-        id: stop.id,
-        position: stop.position,
-        name: stop.name,
-        description: stop.description,
-        latitude: stop.latitude,
-        longitude: stop.longitude,
-        category: stop.category,
-        address: stop.address || undefined,
-        visitMinutes: stop.visitMinutes,
-        costPln: stop.costPln,
-        walkMinutesFromPrevious: stop.walkMinutesFromPrevious ?? undefined,
-        reason: format(t.plan.reason, {
-          interests,
-          kind: t.stopCategories[stop.matchedInterest].toLocaleLowerCase(),
-          budget,
-        }),
-      })),
-    ),
+    geometry: plan.geometry,
+    stops: plan.stops.map((stop) => ({
+      id: stop.id,
+      position: stop.position,
+      name: stop.name,
+      description: stop.description,
+      latitude: stop.latitude,
+      longitude: stop.longitude,
+      category: stop.category,
+      address: stop.address || undefined,
+      visitMinutes: stop.visitMinutes,
+      costPln: stop.costPln,
+      walkMinutesFromPrevious: stop.walkMinutesFromPrevious ?? undefined,
+      reason: format(t.plan.reason, {
+        interests,
+        kind: t.stopCategories[stop.matchedInterest].toLocaleLowerCase(),
+        budget,
+      }),
+    })),
   };
 }

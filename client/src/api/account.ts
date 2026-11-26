@@ -11,7 +11,7 @@ import {
   signIn,
   signOut,
   type SavePlanRequest,
-} from './client';
+} from './legacy';
 
 /** Keys of everything that belongs to the signed-in account. */
 export const accountKeys = {

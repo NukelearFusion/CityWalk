@@ -1,5 +1,6 @@
 import type { Interest, RouteCategory } from '@/types/domain';
 import type { StopCategory } from '@/types/itinerary';
+import type { CategoryId } from '@/types/api';
 
 /**
  * Translation catalogue.
@@ -20,6 +21,15 @@ interface InterestCopy {
 }
 
 const en = {
+  apiCategories: {
+    sightseeing: 'Sightseeing', food: 'Food', entertainment: 'Entertainment', nature: 'Nature',
+  } satisfies Record<CategoryId, string>,
+  place: {
+    details: 'Place details', description: 'About this place', address: 'Address',
+    visit: 'Estimated visit', cost: 'Estimated cost',
+    unavailableTitle: 'Place unavailable',
+    unavailableBody: 'This place does not exist or is no longer available.',
+  },
   common: {
     appName: 'Trasa',
     retry: 'Try again',
@@ -124,6 +134,8 @@ const en = {
     eyebrow: 'Route · %{city}',
     statDuration: 'duration',
     statWalking: 'walking',
+    statWalkingTime: 'walking time',
+    statVisitTime: 'visits',
     statStops: 'stops',
     statCost: 'est. cost',
     descriptionTitle: 'About this route',
@@ -276,6 +288,15 @@ const en = {
 export type Translations = typeof en;
 
 const pl: Translations = {
+  apiCategories: {
+    sightseeing: 'Zwiedzanie', food: 'Jedzenie', entertainment: 'Rozrywka', nature: 'Przyroda',
+  },
+  place: {
+    details: 'Szczegóły miejsca', description: 'O miejscu', address: 'Adres',
+    visit: 'Szacowany czas zwiedzania', cost: 'Szacowany koszt',
+    unavailableTitle: 'Miejsce niedostępne',
+    unavailableBody: 'To miejsce nie istnieje lub nie jest już dostępne.',
+  },
   common: {
     appName: 'Trasa',
     retry: 'Spróbuj ponownie',
@@ -380,6 +401,8 @@ const pl: Translations = {
     eyebrow: 'Trasa · %{city}',
     statDuration: 'czas',
     statWalking: 'pieszo',
+    statWalkingTime: 'czas spaceru',
+    statVisitTime: 'zwiedzanie',
     statStops: 'punkty',
     statCost: 'koszt',
     descriptionTitle: 'O trasie',

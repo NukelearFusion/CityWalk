@@ -70,6 +70,7 @@ export function MapScreen({
   const map = (
     <RouteMap
       points={stops}
+      geometry={itinerary.geometry}
       focusedId={following ? (current?.id ?? null) : null}
       onSelect={(point) => goTo(stops.findIndex((stop) => stop.id === point.id))}
       fitKey={fitKey}

@@ -7,7 +7,7 @@ import {
   useSavedPlans,
   useSignOut,
 } from '@/api/account';
-import type { SavedPlan } from '@/api/client';
+import type { SavedPlan } from '@/api/legacy';
 import { Grid } from '@/components/layout/grid';
 import { Page } from '@/components/layout/page';
 import { RouteRow } from '@/components/route-row';

@@ -1,5 +1,14 @@
 import type { TileTone } from '@/theme';
 import type { RouteCategory } from '@/types/domain';
+import type { CategoryId } from '@/types/api';
+
+const CATEGORY_TONE: Record<CategoryId, TileTone> = {
+  sightseeing: 'sage', food: 'blush', entertainment: 'sand', nature: 'mint',
+};
+
+export function categoryTone(categoryId: CategoryId): TileTone {
+  return CATEGORY_TONE[categoryId];
+}
 
 /** Tile colour for a ready-made route, by its theme. */
 const ROUTE_TONE: Record<RouteCategory, TileTone> = {

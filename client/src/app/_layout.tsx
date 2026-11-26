@@ -57,9 +57,10 @@ function RootNavigator() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="city/[slug]" options={{ title: '' }} />
-        <Stack.Screen name="route/[slug]/index" options={{ title: '' }} />
-        <Stack.Screen name="route/[slug]/map" options={{ headerShown: false }} />
-        <Stack.Screen name="route/[slug]/stop/[position]" options={{ headerShown: false }} />
+        <Stack.Screen name="route/[routeId]/index" options={{ title: '' }} />
+        <Stack.Screen name="route/[routeId]/map" options={{ headerShown: false }} />
+        <Stack.Screen name="route/[routeId]/stop/[position]" options={{ headerShown: false }} />
+        <Stack.Screen name="place/[placeId]" options={{ headerShown: false }} />
         <Stack.Screen name="plan/city" options={{ title: '' }} />
         <Stack.Screen name="plan/interests" options={{ title: '' }} />
         <Stack.Screen name="plan/budget" options={{ title: '' }} />

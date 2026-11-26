@@ -54,7 +54,7 @@ export default function PlanCityStep() {
                 <View style={{ flex: 1 }}>
                   <Text variant="heading">{city.name}</Text>
                   <Text variant="caption" color="textMuted">
-                    {plural(t.cities.routeCount, city.routeCount)}
+                    {city.routeCount === undefined ? '' : plural(t.cities.routeCount, city.routeCount)}
                   </Text>
                 </View>
                 {selected ? (

@@ -1,4 +1,5 @@
 import { ScrollView, View } from 'react-native';
+import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '@/components/layout/page';
@@ -6,10 +7,12 @@ import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { EmptyState } from '@/components/ui/state-view';
 import { Text } from '@/components/ui/text';
+import { CategoryBadges } from '@/components/category-badges';
 import { useLayout } from '@/hooks/use-layout';
 import { useI18n } from '@/i18n';
 import { formatHours } from '@/lib/format';
 import { stopTone } from '@/lib/itinerary';
+import { placeHref } from '@/lib/browse';
 import { stopKind, stopPrice } from '@/lib/stop-format';
 import { useTheme } from '@/theme';
 import type { Itinerary } from '@/types/itinerary';
@@ -50,7 +53,7 @@ export function StopScreen({ itinerary, position }: { itinerary: Itinerary; posi
     .filter(Boolean)
     .join(' · ');
   const pills = [
-    stop.visitMinutes ? formatHours(stop.visitMinutes, i18n) : null,
+    stop.visitMinutes !== undefined ? formatHours(stop.visitMinutes, i18n) : null,
     stopPrice(stop, i18n),
   ].filter((pill): pill is string => Boolean(pill));
 
@@ -60,6 +63,9 @@ export function StopScreen({ itinerary, position }: { itinerary: Itinerary; posi
         {eyebrow}
       </Text>
       <Text variant={isDesktop ? 'displayXL' : 'display'}>{stop.name}</Text>
+      {stop.categoryIds ? <CategoryBadges categoryIds={stop.categoryIds} /> : null}
+      {stop.imageUrl ? <Image source={{ uri: stop.imageUrl }} accessibilityLabel={stop.name}
+        contentFit="cover" style={{ height: HERO_HEIGHT, borderRadius: theme.radius.lg }} /> : null}
       {stop.address ? (
         <Text variant="body" color="textMuted">
           {stop.address}
@@ -105,6 +111,9 @@ export function StopScreen({ itinerary, position }: { itinerary: Itinerary; posi
             {stop.reason}
           </Text>
         </View>
+      ) : null}
+      {itinerary.categoryIds ? (
+        <Button label={t.place.details} onPress={() => router.push(placeHref(stop.id))} variant="outline" />
       ) : null}
     </View>
   );

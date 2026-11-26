@@ -1,5 +1,6 @@
 import type { Interest, RouteStop } from './domain';
 import type { StopCategory } from './itinerary';
+import type { GeneratedRoute } from './api';
 
 /** Budget tiers from the mockup; a custom amount overrides the tier's default. */
 export type BudgetTier = 'FREEISH' | 'BUDGET' | 'MODERATE' | 'PREMIUM';
@@ -16,22 +17,15 @@ export interface PlanPreferences {
   maxMinutes: number | null;
 }
 
-/** Request body of `POST /routes/plan` (mirrors the API contract). */
-export interface PlanRequest {
-  city: string;
-  interests: Interest[];
-  budgetPln: number;
-  maxMinutes?: number;
-  people: number;
-}
-
 export interface PlanStop extends RouteStop {
   walkMinutesFromPrevious: number | null;
   matchedInterest: StopCategory;
 }
 
-/** Response of `POST /routes/plan`. */
+/** Existing planner presentation state, adapted from GeneratedRoute. */
 export interface Plan {
+  title?: string;
+  geometry?: GeneratedRoute['geometry'];
   city: { id: string; slug: string; name: string };
   interests: Interest[];
   budgetPln: number;

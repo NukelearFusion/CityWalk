@@ -9,7 +9,7 @@ import { RouteRow } from '@/components/route-row';
 import { SectionHeader } from '@/components/ui/section-header';
 import { ErrorState, LoadingState } from '@/components/ui/state-view';
 import { Text } from '@/components/ui/text';
-import { useRoutes } from '@/api/queries';
+import { useCities, useCuratedRoutes } from '@/api/queries';
 import { useSelectedCity } from '@/context/city';
 import { usePlan } from '@/context/plan';
 import { useLayout } from '@/hooks/use-layout';
@@ -31,9 +31,10 @@ export default function HomeScreen() {
   const { t } = useI18n();
   const router = useRouter();
   const { isWide, isDesktop, gutter } = useLayout();
-  const { city, slug } = useSelectedCity();
+  const { city } = useSelectedCity();
+  const cities = useCities();
   // Examples come from the city being planned for, like the mockup's Poznań list.
-  const featured = useRoutes({ city: slug });
+  const featured = useCuratedRoutes({ cityId: city?.id }, !!city);
 
   const i18n = useI18n();
   const { preferences, setInterests, generate, generating, failure } = usePlan();
@@ -102,14 +103,14 @@ export default function HomeScreen() {
   const popular = (
     <View style={{ gap: theme.spacing.md }}>
       <SectionHeader title={t.home.popular} caption={t.home.popularCaption} />
-      {featured.isPending ? (
+      {cities.isPending || (!!city && featured.isPending) ? (
         <LoadingState />
-      ) : featured.error ? (
+      ) : cities.error || featured.error ? (
         <ErrorState
           title={t.common.errorTitle}
           body={t.common.errorBody}
           retryLabel={t.common.retry}
-          onRetry={() => void featured.refetch()}
+          onRetry={() => { void cities.refetch(); if (city) void featured.refetch(); }}
         />
       ) : (featured.data ?? []).length === 0 ? (
         <Text variant="body" color="textMuted">

@@ -42,6 +42,7 @@ function markerIcon(point: MapPoint, focused: boolean): L.DivIcon {
  */
 export function RouteMap({
   points,
+  geometry,
   style,
   interactive = true,
   focusedId = null,
@@ -118,7 +119,7 @@ export function RouteMap({
     if (!layer) return;
     layer.clearLayers();
 
-    const latLngs = points.map((point) => L.latLng(point.latitude, point.longitude));
+    const latLngs = geometry?.coordinates.map(([longitude, latitude]) => L.latLng(latitude, longitude)) ?? [];
     L.polyline(latLngs, {
       color: colors.accent,
       weight: 5,
@@ -136,14 +137,17 @@ export function RouteMap({
         .on('click', () => onSelectRef.current?.(point))
         .addTo(layer);
     }
-  }, [points, focusedId]);
+  }, [points, focusedId, geometry]);
 
   // Whole route on first layout (see the resize observer) and on "recenter".
   useEffect(() => {
     fitRef.current = (animate) => {
       const map = mapRef.current;
       if (!map || points.length === 0) return;
-      const bounds = L.latLngBounds(points.map((point) => [point.latitude, point.longitude]));
+      const bounds = L.latLngBounds([
+        ...points.map((point): [number, number] => [point.latitude, point.longitude]),
+        ...(geometry?.coordinates.map(([longitude, latitude]): [number, number] => [latitude, longitude]) ?? []),
+      ]);
       map.fitBounds(bounds, {
         paddingTopLeft: L.point(EDGE + (inset?.left ?? 0), EDGE + (inset?.top ?? 0)),
         paddingBottomRight: L.point(EDGE + (inset?.right ?? 0), EDGE + (inset?.bottom ?? 0)),
@@ -151,11 +155,11 @@ export function RouteMap({
         animate,
       });
     };
-  }, [points, inset?.top, inset?.right, inset?.bottom, inset?.left]);
+  }, [points, geometry, inset?.top, inset?.right, inset?.bottom, inset?.left]);
 
   useEffect(() => {
     fitRef.current(fitKey > 0);
-  }, [fitKey, points]);
+  }, [fitKey, points, geometry]);
 
   useEffect(() => {
     const map = mapRef.current;

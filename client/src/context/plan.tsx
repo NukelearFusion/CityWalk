@@ -7,10 +7,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ApiError, fetchPlan } from '@/api/client';
+import { ApiError } from '@/api/client';
+import { useGenerateRoute } from '@/api/queries';
+import { cityId, displayPlan } from '@/api/presentation';
 import { readJson, writeJson } from '@/lib/storage';
 import type { Interest } from '@/types/domain';
-import type { Plan, PlanPreferences, PlanRequest } from '@/types/plan';
+import type { Plan, PlanPreferences } from '@/types/plan';
+import type { CategoryId, GenerateRouteRequest } from '@/types/api';
 import { useSelectedCity } from './city';
 
 const PREFERENCES_KEY = 'trasa.plan.preferences';
@@ -50,6 +53,9 @@ const PlanContext = createContext<PlanState | null>(null);
 
 /** Default when no budget was set: enough for a museum and a meal. */
 const DEFAULT_BUDGET = 150;
+const CATEGORY_IDS: Record<Exclude<Interest, 'MIXED'>, CategoryId> = {
+  SIGHTSEEING: 'sightseeing', FOOD: 'food', ENTERTAINMENT: 'entertainment', NATURE: 'nature',
+};
 
 export function PlanProvider({ children }: { children: ReactNode }) {
   const { slug } = useSelectedCity();
@@ -57,6 +63,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [generating, setGenerating] = useState(false);
   const [failure, setFailure] = useState<PlanFailure | null>(null);
+  const { mutateAsync: generateRoute } = useGenerateRoute();
 
   useEffect(() => {
     void readJson<Preferences>(PREFERENCES_KEY).then((saved) => {
@@ -84,25 +91,32 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   }, [preferences.budgetPln, preferences.budgetMode, preferences.people]);
 
   const generate = useCallback(async () => {
-    const request: PlanRequest = {
-      city: slug,
-      // An empty selection reads as "surprise me".
-      interests: preferences.interests.length > 0 ? preferences.interests : ['MIXED'],
+    const interests = preferences.interests.length > 0 ? preferences.interests : ['MIXED'] as Interest[];
+    const request: GenerateRouteRequest = {
+      cityId: cityId(slug),
+      categoryIds: interests.includes('MIXED')
+        ? Object.values(CATEGORY_IDS)
+        : interests.filter((interest) => interest !== 'MIXED').map((interest) => CATEGORY_IDS[interest]),
       budgetPln: perPersonBudget,
-      people: preferences.budgetMode === 'group' ? preferences.people : 1,
-      ...(preferences.maxMinutes ? { maxMinutes: preferences.maxMinutes } : {}),
+      // Existing UI has no intensity control; medium is its explicit default.
+      walkingIntensity: 'medium',
+      // The contract requires a bounded total duration; use its maximum for "no limit".
+      maxMinutes: preferences.maxMinutes ?? 720,
     };
 
     setGenerating(true);
     setFailure(null);
     try {
-      const result = await fetchPlan(request);
+      const result = displayPlan(await generateRoute(request), {
+        interests, budgetPln: perPersonBudget, maxMinutes: request.maxMinutes,
+        people: preferences.budgetMode === 'group' ? preferences.people : 1,
+      });
       setPlan(result);
       void writeJson(PLAN_KEY, result);
       return true;
     } catch (error) {
       setFailure(
-        error instanceof ApiError && error.code === 'NOT_ENOUGH_PLACES'
+        error instanceof ApiError && error.code === 'NO_FEASIBLE_ROUTE'
           ? 'not-enough-places'
           : 'unavailable',
       );
@@ -110,7 +124,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     } finally {
       setGenerating(false);
     }
-  }, [slug, preferences, perPersonBudget]);
+  }, [slug, preferences, perPersonBudget, generateRoute]);
 
   const value = useMemo<PlanState>(
     () => ({

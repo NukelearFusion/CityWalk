@@ -12,7 +12,7 @@ React Native (Expo), iOS + Android, jeden kod źródłowy.
 ## Uruchomienie
 
 ```bash
-npm install
+npm install --legacy-peer-deps
 npm start
 ```
 
@@ -34,7 +34,7 @@ src/
 ├── app/                  # ekrany — routing plikowy (expo-router)
 │   ├── (tabs)/           # dolna nawigacja: start, miasta, szukaj
 │   ├── city/[slug].tsx   # trasy w wybranym mieście
-│   └── route/[slug].tsx  # szczegóły trasy: opis, statystyki, mapa, punkty
+│   └── route/[routeId]/index.tsx  # szczegóły trasy: opis, statystyki, mapa, punkty
 ├── api/                  # warstwa danych: REST API lub dane testowe
 ├── components/           # komponenty współdzielone
 │   └── ui/               # prymitywy: Text, Card, Chip, Button, Screen
@@ -52,9 +52,13 @@ src/
 
 ## Dane
 
-Domyślnie aplikacja korzysta z danych testowych (`src/api/mock-data.ts`) — trzy miasta i pięć tras z prawdziwymi współrzędnymi. Dystans i czas przejścia są wyliczane z geometrii trasy, tymi samymi wzorami co po stronie serwera.
+Skopiuj `.env.example` do `.env`. `EXPO_PUBLIC_API_MOCK=true` jawnie włącza dane testowe Poznania dla sześciu publicznych operacji. Przykładowa geometria pochodzi z kontraktu i nie jest zweryfikowaną trasą dostawcy. Generator zwraca pełną trasę; np. `maxMinutes: 30`, kategoria `food` lub wykluczenie jednego z dwóch punktów zwraca `422 NO_FEASIBLE_ROUTE`.
 
-Aby podłączyć backend (`../server`), skopiuj `.env.example` do `.env` i ustaw `EXPO_PUBLIC_API_URL`, np. `http://192.168.0.10:4000/api/v1` (adres komputera w sieci LAN, nie `localhost`). Po zmianie `.env` uruchom `npx expo start -c`, aby wyczyścić pamięć podręczną bundlera. Ekrany korzystają wtedy z prawdziwego API — warstwa `src/api/client.ts` obsługuje oba źródła.
+Aby podłączyć backend zgodny z `docs/api/openapi.yaml`, ustaw `EXPO_PUBLIC_API_MOCK=false` oraz absolutny `EXPO_PUBLIC_API_URL`, np. `http://192.168.0.10:4000/api/v1` (adres komputera w sieci LAN, nie `localhost`). Brak URL nie włącza mocków. Po zmianie `.env` uruchom `npx expo start -c`.
+
+`npm run api:generate` odtwarza `src/api/generated.ts` z OpenAPI. Nie edytuj tego pliku ręcznie. `npm run test:api` sprawdza transport i mocki bez uruchamiania Expo. Generator deklaruje peer TypeScript 5, a aplikacja używa TypeScript 6; do instalacji użyj `npm install --legacy-peer-deps` lub `npm ci --legacy-peer-deps`.
+
+`src/api/client.ts` zwraca typy transportowe. Przeglądanie tras korzysta bezpośrednio z wygenerowanych typów; `presentation.ts` zachowuje tylko adaptery miast i planera. Szczegóły miejsca są niezależne od trasy: `/place/{placeId}` wywołuje `GET /places/{placeId}`. Lista punktów i mapa korzystają z miejsc osadzonych w trasie, bez osobnych zapytań dla każdego punktu. Filtry poza `cityId` działają lokalnie. Brakujące w kontrakcie liczniki miast i daty publikacji nie są wymyślane. Stare sesje cookie, zapisane trasy i ulubione są jawnie niepodłączone w fazie 1. `setAccessToken(token)` ustawia token Bearer wyłącznie w pamięci; pełne logowanie i odświeżanie sesji pozostają poza zakresem.
 
 Podgląd w przeglądarce (`npm run web`) działa na porcie 8081, więc ten adres musi być dodany do `CORS_ORIGINS` w `server/apps/api/.env`.
 

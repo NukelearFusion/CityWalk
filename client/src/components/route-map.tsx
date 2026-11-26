@@ -20,6 +20,7 @@ const EDGE = 48;
  */
 export function RouteMap({
   points,
+  geometry,
   style,
   interactive = true,
   focusedId = null,
@@ -32,8 +33,8 @@ export function RouteMap({
 
   const region = useMemo(() => regionForPoints(points), [points]);
   const path = useMemo(
-    () => points.map(({ latitude, longitude }) => ({ latitude, longitude })),
-    [points],
+    () => geometry?.coordinates.map(([longitude, latitude]) => ({ latitude, longitude })) ?? [],
+    [geometry],
   );
 
   const padding = useMemo(
@@ -48,12 +49,13 @@ export function RouteMap({
 
   // Whole route on first layout and whenever "recenter" is pressed.
   useEffect(() => {
-    if (path.length === 0) return;
+    const bounds = path.length > 0 ? path : points;
+    if (bounds.length === 0) return;
     const timer = setTimeout(() => {
-      mapRef.current?.fitToCoordinates(path, { edgePadding: padding, animated: fitKey > 0 });
+      mapRef.current?.fitToCoordinates(bounds, { edgePadding: padding, animated: fitKey > 0 });
     }, 250);
     return () => clearTimeout(timer);
-  }, [fitKey, path, padding]);
+  }, [fitKey, path, points, padding]);
 
   useEffect(() => {
     const target = points.find((point) => point.id === focusedId);
