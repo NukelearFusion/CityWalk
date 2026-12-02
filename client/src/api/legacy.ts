@@ -1,7 +1,7 @@
 /** Temporary UI compatibility. Auth and saved resources are outside Phase 1. */
 import { ApiError } from './transport';
 import type { components } from './generated';
-import type { Plan } from '../types/plan';
+import type { GeneratedRoute, CategoryId } from '../types/api';
 import type { RouteSummary } from '../types/domain';
 
 export type Account = components['schemas']['CurrentUser'] & { displayName: string };
@@ -10,12 +10,12 @@ export interface SavedPlan {
   id: string;
   title: string;
   createdAt: string;
-  plan: Plan;
+  plan: GeneratedRoute;
 }
 export interface SavePlanRequest {
   city: string;
   title: string;
-  interests: Plan['interests'];
+  interests: CategoryId[];
   budgetPln: number;
   people: number;
   stopIds: string[];

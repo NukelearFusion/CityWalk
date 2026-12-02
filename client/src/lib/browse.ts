@@ -1,4 +1,4 @@
-import type { CategoryId, CuratedRoute, CuratedRouteSummary } from '../types/api';
+import type { CategoryId, CuratedRoute, CuratedRouteSummary, GeneratedRoute } from '../types/api';
 import type { Itinerary } from '../types/itinerary';
 
 export const routeHref = (routeId: string) => `/route/${encodeURIComponent(routeId)}` as const;
@@ -23,8 +23,16 @@ export function filterCuratedRoutes(routes: CuratedRouteSummary[], filters: {
 
 /** Shared viewer data comes entirely from the route's embedded Places. */
 export function itineraryFromRoute(route: CuratedRoute): Itinerary {
+  return routeItinerary(route, routeHref(route.id));
+}
+
+export function itineraryFromGeneratedRoute(route: GeneratedRoute): Itinerary {
+  return routeItinerary(route, '/plan/route');
+}
+
+function routeItinerary(route: GeneratedRoute, backHref: string): Itinerary {
   return {
-    backHref: routeHref(route.id), title: route.title, cityName: route.city.name,
+    backHref, title: route.title, cityName: route.city.name,
     geometry: route.geometry, categoryIds: route.categoryIds,
     stops: route.stops.map(({ position, place }) => ({
       id: place.id, position, name: place.name, description: place.description,

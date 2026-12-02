@@ -13,15 +13,18 @@ execFileSync(process.execPath, [
   require.resolve('typescript/bin/tsc'), '--ignoreConfig', '--target', 'ES2022',
   '--module', 'Node16', '--moduleResolution', 'node16', '--strict', '--skipLibCheck',
   '--types', 'node', '--rootDir', 'src', '--outDir', build,
-  'src/api/client.ts', 'src/api/presentation.ts', 'src/api/legacy.ts', 'src/lib/browse.ts',
+  'src/api/client.ts', 'src/api/presentation.ts', 'src/api/legacy.ts', 'src/lib/browse.ts', 'src/lib/generator.ts',
 ], { cwd: path.resolve(__dirname, '..'), stdio: 'inherit' });
 
 process.env.EXPO_PUBLIC_API_MOCK = 'true';
 const { createApiClient, ApiError } = require(path.join(build, 'api/transport.js'));
-const { displayPlan } = require(path.join(build, 'api/presentation.js'));
 const api = require(path.join(build, 'api/client.js'));
-const { routeHref, placeHref, filterCuratedRoutes, itineraryFromRoute } = require(path.join(build, 'lib/browse.js'));
-const { routeFixture } = require(path.join(build, 'api/mock-data.js'));
+const { routeHref, placeHref, filterCuratedRoutes, itineraryFromRoute, itineraryFromGeneratedRoute } = require(path.join(build, 'lib/browse.js'));
+const { routeFixture, generatedRouteFixtures } = require(path.join(build, 'api/mock-data.js'));
+const {
+  validateGenerationRequest, buildGenerationRequest, GenerationValidationError,
+  createRouteGenerator, generationFailure, regenerationRequest, restoreGeneratorPreferences, WALKING_LIMITS,
+} = require(path.join(build, 'lib/generator.js'));
 const legacy = require(path.join(build, 'api/legacy.js'));
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 const mock = createApiClient({ baseUrl: '', mock: true, fetch: () => assert.fail('Mock mode must not fetch') });
@@ -145,12 +148,163 @@ test('transport normalizes API errors, malformed responses, network failures and
   await assert.rejects(createApiClient({ baseUrl: '' })('get', '/cities', {}), { code: 'CONFIGURATION_ERROR' });
 });
 
-test('planner adapter preserves API statistics, place identities and geometry', () => {
-  const plan = displayPlan(routeFixture.data, { interests: ['MIXED'], budgetPln: 0, maxMinutes: 64, people: 1 });
-  assert.equal(plan.title, routeFixture.data.title);
-  assert.equal(plan.stats.durationMinutes, 64);
-  assert.equal(plan.stops[1].walkMinutesFromPrevious, null);
-  assert.deepEqual(plan.geometry, routeFixture.data.geometry);
+test('generated route viewer preserves ordered Places, every category, and API geometry', () => {
+  const itinerary = itineraryFromGeneratedRoute(generatedRouteFixtures[0]);
+  assert.equal(itinerary.backHref, '/plan/route');
+  assert.equal(itinerary.title, generatedRouteFixtures[0].title);
+  assert.deepEqual(itinerary.stops.map(({ id }) => id), generatedRouteFixtures[0].stops.map(({ place }) => place.id));
+  assert.deepEqual(itinerary.categoryIds, generatedRouteFixtures[0].categoryIds);
+  assert.deepEqual(itinerary.stops[0].categoryIds, generatedRouteFixtures[0].stops[0].place.categoryIds);
+  assert.equal('walkMinutesFromPrevious' in itinerary.stops[1], false);
+  assert.equal('reason' in itinerary.stops[0], false);
+  assert.deepEqual(itinerary.geometry, generatedRouteFixtures[0].geometry);
+});
+
+test('generator validates contract bounds and types before making a request', async () => {
+  const input = { ...preferences, categoryIds: ['sightseeing', 'food'], maxMinutes: 180 };
+  for (const budgetPln of [0, 100000]) {
+    for (const maxMinutes of [30, 720]) assert.deepEqual(validateGenerationRequest({ ...input, budgetPln, maxMinutes }), []);
+  }
+  const invalid = [
+    ['cityId', ''], ['cityId', 'id with spaces'], ['cityId', 'a'.repeat(65)],
+    ['categoryIds', []], ['categoryIds', ['MIXED']], ['categoryIds', ['food', 'food']],
+    ['categoryIds', ['sightseeing', 'food', 'entertainment', 'nature', 'food']],
+    ['budgetPln', -1], ['budgetPln', 100001], ['budgetPln', 1.5], ['budgetPln', '100'], ['budgetPln', NaN],
+    ['maxMinutes', null], ['maxMinutes', 29], ['maxMinutes', 721], ['maxMinutes', 30.5], ['maxMinutes', '60'],
+    ['walkingIntensity', 'extreme'], ['walkingIntensity', null],
+    ['excludePlaceIds', ['a', 'a']], ['excludePlaceIds', ['invalid id']],
+    ['excludePlaceIds', Array.from({ length: 51 }, (_, index) => `place_${index}`)],
+    ['people', 2], ['budgetMode', 'group'],
+  ];
+  let calls = 0;
+  const run = createRouteGenerator(async () => { calls++; return generatedRouteFixtures[0]; });
+  for (const [field, value] of invalid) {
+    const body = { ...input, [field]: value };
+    assert.ok(validateGenerationRequest(body).some(({ path }) => path === field), field);
+    await assert.rejects(run(body), (error) => error instanceof GenerationValidationError);
+  }
+  assert.equal(calls, 0);
+  const exclusions = Array.from({ length: 50 }, (_, index) => `place_${index}`);
+  assert.deepEqual(validateGenerationRequest({ ...input, excludePlaceIds: exclusions }), []);
+  assert.equal('excludePlaceIds' in buildGenerationRequest({ ...input, excludePlaceIds: [] }), false);
+});
+
+test('restored preferences contain only supported per-person fields', () => {
+  const restored = restoreGeneratorPreferences({
+    categoryIds: ['food', 'MIXED', 'food', 'sightseeing'], budgetPln: 95,
+    maxMinutes: null, walkingIntensity: 'high', budgetMode: 'group', people: 4,
+  });
+  assert.deepEqual(restored, {
+    categoryIds: ['sightseeing', 'food'], budgetPln: 95, maxMinutes: 180, walkingIntensity: 'high',
+  });
+  assert.equal(restoreGeneratorPreferences({ budgetPln: -1 }).budgetPln, 150);
+  assert.equal(restoreGeneratorPreferences({ walkingIntensity: 'invalid' }).walkingIntensity, 'medium');
+});
+
+test('complete fixed generation fixtures respect categories, budget, duration and intensity', async () => {
+  for (const fixture of generatedRouteFixtures) {
+    const { statistics, stops, geometry } = fixture;
+    assert.equal(statistics.stopCount, stops.length);
+    assert.equal(statistics.visitDurationMinutes, stops.reduce((sum, { place }) => sum + place.visitDurationMinutes, 0));
+    assert.equal(statistics.estimatedCostPln, stops.reduce((sum, { place }) => sum + place.estimatedCostPln, 0));
+    assert.equal(statistics.totalDurationMinutes, statistics.visitDurationMinutes + statistics.walkingDurationMinutes);
+    assert.deepEqual(stops.map(({ position }) => position), [1, 2]);
+    const categories = ['sightseeing', 'food', 'entertainment', 'nature']
+      .filter((id) => stops.some(({ place }) => place.categoryIds.includes(id)));
+    assert.deepEqual(fixture.categoryIds, categories);
+    assert.equal(geometry.type, 'LineString');
+    assert.ok(geometry.coordinates.length >= 2);
+    assert.deepEqual(geometry.coordinates[0], [stops[0].place.longitude, stops[0].place.latitude]);
+    assert.deepEqual(geometry.coordinates.at(-1), [stops.at(-1).place.longitude, stops.at(-1).place.latitude]);
+    for (const [longitude, latitude] of geometry.coordinates) {
+      assert.ok(Number.isFinite(longitude) && Math.abs(longitude) <= 180);
+      assert.ok(Number.isFinite(latitude) && Math.abs(latitude) <= 90);
+    }
+    for (const { place } of stops) assert.deepEqual(await api.fetchPlace(place.id), place);
+  }
+  const foodRequest = { ...preferences, categoryIds: ['food'], budgetPln: 95, maxMinutes: 105 };
+  const food = await api.generateRoute(foodRequest);
+  assert.equal(food.statistics.estimatedCostPln, 95);
+  await assert.rejects(api.generateRoute({ ...foodRequest, budgetPln: 94 }), { code: 'NO_FEASIBLE_ROUTE' });
+  await assert.rejects(api.generateRoute({ ...foodRequest, maxMinutes: 104 }), { code: 'NO_FEASIBLE_ROUTE' });
+  const natureRequest = { ...preferences, categoryIds: ['nature'], maxMinutes: 180 };
+  await assert.rejects(api.generateRoute(natureRequest), { code: 'NO_FEASIBLE_ROUTE' });
+  for (const walkingIntensity of ['medium', 'high']) {
+    const result = await api.generateRoute({ ...natureRequest, walkingIntensity });
+    assert.ok(result.statistics.distanceMeters <= WALKING_LIMITS[walkingIntensity]);
+    assert.ok(result.stops.every(({ place }) => place.categoryIds.includes('nature')));
+  }
+});
+
+test('regeneration uses the successful snapshot and optional hard exclusions without backend persistence or jobs', async () => {
+  const run = createRouteGenerator(api.generateRoute);
+  const first = await run({ ...preferences, categoryIds: ['sightseeing', 'food'], maxMinutes: 180 });
+  const ids = first.route.stops.map(({ place }) => place.id);
+  const nextRequest = regenerationRequest(first.request, ids);
+  assert.deepEqual(nextRequest.categoryIds, first.request.categoryIds);
+  assert.equal(nextRequest.budgetPln, first.request.budgetPln);
+  assert.equal(nextRequest.walkingIntensity, first.request.walkingIntensity);
+  const next = await run(nextRequest);
+  assert.ok(next.route.stops.every(({ place }) => !ids.includes(place.id)));
+  assert.equal('id' in next.route, false);
+  assert.equal('jobId' in next.route, false);
+  const withoutExclusions = regenerationRequest(next.request);
+  assert.equal('excludePlaceIds' in withoutExclusions, false);
+  assert.equal((await run(withoutExclusions)).route.title, first.route.title);
+  const before = JSON.stringify(next);
+  const allIds = [...new Set(generatedRouteFixtures.flatMap((route) => route.stops.map(({ place }) => place.id)))];
+  await assert.rejects(run(regenerationRequest(next.request, allIds)), { code: 'NO_FEASIBLE_ROUTE' });
+  assert.equal(JSON.stringify(next), before);
+});
+
+test('double taps submit once, capture immutable preferences and unlock after failures', async () => {
+  let resolve;
+  let calls = 0;
+  const run = createRouteGenerator(async () => {
+    calls++;
+    return new Promise((done) => { resolve = done; });
+  });
+  const form = { ...preferences, categoryIds: ['sightseeing'], maxMinutes: 180 };
+  const pending = run(form);
+  assert.equal(await run(form), null);
+  assert.equal(calls, 1);
+  form.categoryIds.push('nature');
+  form.maxMinutes = 30;
+  resolve(generatedRouteFixtures[0]);
+  const result = await pending;
+  assert.deepEqual(result.request.categoryIds, ['sightseeing']);
+  assert.equal(result.request.maxMinutes, 180);
+  let attempts = 0;
+  const retry = createRouteGenerator(async () => {
+    if (++attempts === 1) throw new ApiError(503, 'Provider unavailable', 'SERVICE_UNAVAILABLE');
+    return generatedRouteFixtures[0];
+  });
+  await assert.rejects(retry(preferences), { code: 'SERVICE_UNAVAILABLE' });
+  assert.equal((await retry(preferences)).route.title, generatedRouteFixtures[0].title);
+  assert.equal(attempts, 2);
+});
+
+test('validation, infeasibility, network and provider failures remain distinct and retryable', async () => {
+  const issue = { path: 'budgetPln', message: 'Invalid budget' };
+  assert.deepEqual(generationFailure(new GenerationValidationError([issue])), { kind: 'validation', issues: [issue] });
+  assert.deepEqual(generationFailure(new ApiError(400, 'Invalid', 'VALIDATION_ERROR', [issue])), { kind: 'validation', issues: [issue] });
+  assert.equal(generationFailure(new ApiError(422, 'No route', 'NO_FEASIBLE_ROUTE')).kind, 'no-feasible-route');
+  assert.equal(generationFailure(new ApiError(422, 'Unsupported city', 'CITY_NOT_SUPPORTED')).kind, 'city-not-supported');
+  for (const status of [502, 503]) {
+    const request = createApiClient({ baseUrl: 'https://example.test', fetch: async () => new Response('Unavailable', { status }) });
+    try {
+      await request('post', '/route-generator', { body: preferences });
+      assert.fail('Expected provider failure');
+    } catch (error) { assert.equal(generationFailure(error).kind, 'provider'); }
+  }
+  const offline = createApiClient({ baseUrl: 'https://example.test', fetch: async () => { throw new TypeError('Offline'); } });
+  await assert.rejects(offline('post', '/route-generator', { body: preferences }), (error) => generationFailure(error).kind === 'network');
+  await assert.rejects(api.generateRoute({ ...preferences, budgetPln: -1 }), (error) => {
+    assert.equal(error.status, 400);
+    assert.equal(error.code, 'VALIDATION_ERROR');
+    assert.equal(error.issues[0].path, 'budgetPln');
+    return true;
+  });
 });
 
 test('browsing follows city list → stable route ID → embedded stops → independent Place ID', async () => {

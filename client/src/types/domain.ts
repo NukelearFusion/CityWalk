@@ -1,4 +1,3 @@
-import type { StopCategory } from './itinerary';
 
 /**
  * Legacy frontend presentation model, adapted from generated transport types.
@@ -15,14 +14,6 @@ export const ROUTE_CATEGORIES = [
 
 export type RouteCategory = (typeof ROUTE_CATEGORIES)[number];
 
-/**
- * What a traveller can ask the planner for. `MIXED` is a request, not a kind of
- * place: it stands for "a blend of everything".
- */
-export const INTERESTS = ['SIGHTSEEING', 'FOOD', 'ENTERTAINMENT', 'NATURE', 'MIXED'] as const;
-
-export type Interest = (typeof INTERESTS)[number];
-
 export type RouteStatus = 'DRAFT' | 'PUBLISHED';
 
 export interface City {
@@ -36,22 +27,6 @@ export interface City {
   centerLongitude: number;
   defaultZoom: number;
   routeCount?: number;
-}
-
-/** An ordered point of interest along a route. */
-export interface RouteStop {
-  id: string;
-  position: number;
-  name: string;
-  description: string;
-  latitude: number;
-  longitude: number;
-  imageUrl: string | null;
-  /** Planner metadata; absent from an API that predates it. */
-  category?: StopCategory;
-  address?: string;
-  visitMinutes?: number;
-  costPln?: number;
 }
 
 /** Statistics derived from the stop sequence. */

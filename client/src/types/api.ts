@@ -9,4 +9,6 @@ export type CuratedRouteSummary = components['schemas']['CuratedRouteSummary'];
 export type CuratedRoute = components['schemas']['CuratedRoute'];
 export type GeneratedRoute = components['schemas']['GeneratedRoute'];
 export type GenerateRouteRequest = components['schemas']['GenerateRouteRequest'];
+export type WalkingIntensity = components['schemas']['WalkingIntensity'];
+export type FieldIssue = components['schemas']['FieldIssue'];
 export type ErrorResponse = components['schemas']['ErrorResponse'];

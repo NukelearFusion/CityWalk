@@ -148,12 +148,12 @@ function SavedPlanRow({ saved }: { saved: SavedPlan }) {
   const { showPlan } = usePlan();
   const remove = useDeleteSavedPlan();
 
-  const { stats, city } = saved.plan;
+  const { statistics, city } = saved.plan;
   const meta = [
     city.name,
-    formatHours(stats.durationMinutes, i18n),
-    formatDistance(stats.distanceMeters, i18n),
-    format(t.units.approxCurrency, { value: stats.costPln }),
+    formatHours(statistics.totalDurationMinutes, i18n),
+    formatDistance(statistics.distanceMeters, i18n),
+    format(t.units.approxCurrency, { value: statistics.estimatedCostPln }),
   ].join(' · ');
 
   return (

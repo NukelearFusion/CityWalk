@@ -14,10 +14,11 @@ import { useSelectedCity } from '@/context/city';
 import { usePlan } from '@/context/plan';
 import { useLayout } from '@/hooks/use-layout';
 import { useI18n } from '@/i18n';
-import { PLANNED_ROUTE_HREF } from '@/lib/plan-copy';
+import { generationErrorMessage, PLANNED_ROUTE_HREF } from '@/lib/plan-copy';
+import { formatDuration } from '@/lib/format';
 import { webStyle } from '@/lib/web-style';
 import { layout, useTheme } from '@/theme';
-import type { Interest } from '@/types/domain';
+import type { CategoryId } from '@/types/api';
 
 /** Width of the planner column on desktop. */
 const PLANNER_WIDTH = 420;
@@ -37,13 +38,13 @@ export default function HomeScreen() {
   const featured = useCuratedRoutes({ cityId: city?.id }, !!city);
 
   const i18n = useI18n();
-  const { preferences, setInterests, generate, generating, failure } = usePlan();
+  const { preferences, setCategoryIds, generate, generating, failure, ready } = usePlan();
 
   const budgetValue =
-    preferences.budgetPln === null
+    !Number.isFinite(preferences.budgetPln)
       ? t.home.stepBudgetEmpty
       : `${i18n.format(t.units.currency, { value: preferences.budgetPln })} · ${
-          preferences.budgetMode === 'group' ? t.plan.wholeGroup : t.plan.perPerson
+          t.plan.perPerson
         }`;
 
   const steps: PlanStep[] = [
@@ -55,33 +56,38 @@ export default function HomeScreen() {
     {
       label: t.home.stepInterests,
       value:
-        preferences.interests.length === 0
+        preferences.categoryIds.length === 0
           ? t.home.stepInterestsEmpty
-          : preferences.interests.map((interest) => t.interests[interest].short).join(' · '),
+          : preferences.categoryIds.map((id) => t.interests[id].short).join(' · '),
       onPress: () => router.push('/plan/interests'),
     },
     { label: t.home.stepBudget, value: budgetValue, onPress: () => router.push('/plan/budget') },
     {
       label: t.home.stepTime,
       value:
-        preferences.maxMinutes === null
+        !Number.isFinite(preferences.maxMinutes)
           ? t.home.stepTimeEmpty
-          : i18n.format(t.plan.hours, { value: preferences.maxMinutes / 60 }),
+          : formatDuration(preferences.maxMinutes, i18n),
+      onPress: () => router.push('/plan/time'),
+    },
+    {
+      label: t.home.stepIntensity,
+      value: t.plan.intensities[preferences.walkingIntensity],
       onPress: () => router.push('/plan/time'),
     },
   ];
 
   const onGenerate = async () => {
     // Nothing chosen yet: the questions are the quickest way to a good route.
-    if (preferences.interests.length === 0) {
+    if (preferences.categoryIds.length === 0) {
       router.push('/plan/interests');
       return;
     }
     if (await generate()) router.push(PLANNED_ROUTE_HREF);
   };
 
-  const startWithInterest = (interest: Interest) => {
-    setInterests([interest]);
+  const startWithInterest = (interest: CategoryId) => {
+    setCategoryIds([interest]);
     router.push('/plan/interests');
   };
 
@@ -90,13 +96,8 @@ export default function HomeScreen() {
       steps={steps}
       onGenerate={() => void onGenerate()}
       busy={generating}
-      error={
-        failure === 'not-enough-places'
-          ? t.plan.notEnough
-          : failure === 'unavailable'
-            ? t.plan.unavailable
-            : undefined
-      }
+      disabled={!ready || !city}
+      error={generationErrorMessage(failure, i18n)}
     />
   );
 

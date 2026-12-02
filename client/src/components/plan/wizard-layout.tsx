@@ -17,7 +17,7 @@ export interface WizardLayoutProps {
   note?: string;
   /** Red line above the button when the last attempt failed. */
   error?: string;
-  action: { label: string; onPress: () => void; busy?: boolean };
+  action: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean };
 }
 
 const CARD_WIDTH = 640;
@@ -71,7 +71,7 @@ export function WizardLayout({
         label={action.busy ? t.plan.generating : action.label}
         size="lg"
         onPress={action.onPress}
-        disabled={action.busy}
+        disabled={action.busy || action.disabled}
       />
     </View>
   );

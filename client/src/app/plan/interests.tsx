@@ -7,16 +7,9 @@ import { Text } from '@/components/ui/text';
 import { Tile } from '@/components/ui/tile';
 import { usePlan } from '@/context/plan';
 import { useI18n } from '@/i18n';
-import { useTheme, type TileTone } from '@/theme';
-import { INTERESTS, type Interest } from '@/types/domain';
-
-const TONE: Record<Interest, TileTone> = {
-  SIGHTSEEING: 'sage',
-  FOOD: 'blush',
-  ENTERTAINMENT: 'stone',
-  NATURE: 'mint',
-  MIXED: 'sand',
-};
+import { useTheme } from '@/theme';
+import { CATEGORY_IDS } from '@/lib/generator';
+import { categoryTone } from '@/lib/tone';
 
 const CHECK = 30;
 
@@ -25,8 +18,8 @@ export default function PlanInterestsStep() {
   const theme = useTheme();
   const { t, format } = useI18n();
   const router = useRouter();
-  const { preferences, toggleInterest } = usePlan();
-  const chosen = preferences.interests;
+  const { preferences, toggleCategory, ready, generating } = usePlan();
+  const chosen = preferences.categoryIds;
 
   const note =
     chosen.length === 0
@@ -42,16 +35,17 @@ export default function PlanInterestsStep() {
       title={t.plan.interestsTitle}
       subtitle={t.plan.interestsSubtitle}
       note={note}
-      action={{ label: t.plan.continue, onPress: () => router.push('/plan/budget') }}
+      action={{ label: t.plan.continue, onPress: () => router.push('/plan/budget'),
+        disabled: !ready || chosen.length === 0 || generating }}
     >
       <View style={{ gap: theme.spacing.md }}>
-        {INTERESTS.map((interest) => {
+        {CATEGORY_IDS.map((interest) => {
           const selected = chosen.includes(interest);
           return (
             <Card
               key={interest}
               selected={selected}
-              onPress={() => toggleInterest(interest)}
+              onPress={() => toggleCategory(interest)}
               accessibilityLabel={t.interests[interest].title}
               style={{
                 flexDirection: 'row',
@@ -60,7 +54,7 @@ export default function PlanInterestsStep() {
                 padding: theme.spacing.md,
               }}
             >
-              <Tile tone={TONE[interest]} size={56} />
+              <Tile tone={categoryTone(interest)} size={56} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text variant="heading">{t.interests[interest].title}</Text>
                 <Text variant="caption" color="textMuted">
