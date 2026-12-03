@@ -44,7 +44,7 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
         code: 'VALIDATION_ERROR',
         message: 'Invalid request',
         issues: error.issues.map((issue) => ({
-          path: issue.path.join('.'),
+          path: issue.path.join('.') || '$',
           message: issue.message,
         })),
       },

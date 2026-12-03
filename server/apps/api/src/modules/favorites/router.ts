@@ -5,7 +5,7 @@ import { HttpError } from '../../lib/http-error.js';
 import { prisma } from '../../lib/prisma.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { validate, validated } from '../../middleware/validate.js';
-import { toRouteSummaryDto } from '../routes/mappers.js';
+import { routeStatsInclude, toRouteSummaryDto } from '../routes/mappers.js';
 
 /**
  * Saved routes.
@@ -32,7 +32,7 @@ favoritesRouter.get('/', validate('query', paginationQuerySchema), async (req, r
       skip: (page - 1) * limit,
       take: limit,
       include: {
-        route: { include: { city: { select: { id: true, slug: true, name: true } } } },
+        route: { include: routeStatsInclude },
       },
     }),
     prisma.favorite.count({ where: { userId } }),

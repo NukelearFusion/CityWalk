@@ -1,7 +1,8 @@
 import {
   PLANNER,
   STOP_CATEGORIES,
-  WALKING_SPEED_M_PER_MIN,
+  estimateLegWalkingMinutes,
+  estimateRouteTiming,
   distanceBetween,
   type Coordinates,
   type Interest,
@@ -45,6 +46,10 @@ export interface Plan {
   stats: {
     distanceMeters: number;
     durationMinutes: number;
+    walkingDurationMinutes: number;
+    visitDurationMinutes: number;
+    totalDurationMinutes: number;
+
     stopCount: number;
     costPln: number;
   };
@@ -61,7 +66,7 @@ export class NotEnoughPlacesError extends Error {
 const byName = (a: Place, b: Place) => a.name.localeCompare(b.name, 'pl');
 
 const walkMinutes = (from: Coordinates, to: Coordinates) =>
-  Math.max(1, Math.round(distanceBetween(from, to) / WALKING_SPEED_M_PER_MIN));
+  estimateLegWalkingMinutes(distanceBetween(from, to));
 
 /**
  * Nearest-neighbour walk: start at the place closest to the centre, then
@@ -187,6 +192,7 @@ export function describeWalk(
     stats: {
       distanceMeters: Math.round(distanceMeters),
       durationMinutes: durationOf(ordered),
+      ...estimateRouteTiming(ordered),
       stopCount: stops.length,
       costPln: cost,
     },

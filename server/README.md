@@ -1,3 +1,8 @@
+> Stan integracji 2026-11-22: opis poniżej dotyczy obecnego serwera Express/Prisma,
+> nie pełnej realizacji nowego kontraktu Trasa. Zobacz `../docs/handoff/backend-api-handoff.md`
+> oraz `../docs/integration/next-steps.md`. Przykład NestJS znajduje się poza workspaces,
+> w `../examples/nestjs-users`; nie używa bazy CityWalk.
+
 # CityWalk — API
 
 Serwer REST dla aplikacji z trasami spacerowymi po miastach. Monorepo npm:
@@ -11,7 +16,7 @@ Aplikacja (Android, iOS, web) znajduje się w katalogu `../client`.
 
 ## Wymagania
 
-- Node.js 20.11+
+- Node.js 24.11+ (zalecana wersja dla testów z `--experimental-strip-types`)
 - Docker Desktop (baza PostgreSQL 16 z `docker-compose.yml`)
 
 ## Uruchomienie lokalne
@@ -60,3 +65,61 @@ npm run format:check
 npm test
 npm run build
 ```
+
+## Revised MVP: categories (2026-11-25)
+
+`GET /api/v1/categories` returns `{data: [...]}` with `sightseeing`, `food`,
+`entertainment`, `nature` and Polish display names in that order. No authentication,
+query parameters or nonempty request body. Other endpoints remain legacy until
+the coordinated migration; see `../docs/integration/screen-contract-review.md`.
+
+Tests use the installed tsx loader: `npm test` (no additional dependency).
+
+### City list envelope migration
+
+`GET /api/v1/cities` now returns `{data: CityDto[]}`, sorted by name and ID.
+Deploy together with the updated client fetchCities. Legacy CityDto fields and
+`GET /cities/:slug` remain for existing screens; full OpenAPI City migration is pending.
+
+### Route list envelope migration (2026-11-26)
+
+`GET /api/v1/routes` returns `{data: RouteSummaryDto[]}` in one unpaginated request.
+Deploy with the matching client fetchRoutes. `page`, `limit` and unknown query fields
+return 400. Existing Explore filters are temporarily retained; route summary fields,
+featured/favorites and detail responses are still legacy and not fully OpenAPI-conformant.
+
+### Current public route query (2026-11-26)
+
+`GET /api/v1/routes` accepts only optional `cityId`. Results use `{data}`, no pagination,
+ordered by name then ID. Old q/city/category/duration/distance/sort/page/limit parameters
+now return 400. Deploy API and client together. Earlier endpoint descriptions above
+are historical for this operation; route details and other legacy operations remain.
+
+### Route details by ID (2026-11-26)
+
+`GET /api/v1/routes/:identifier` returns `{data: RouteDetailDto}`. ID lookup takes
+precedence; legacy published slug bookmarks are accepted if no such ID exists.
+Draft IDs return 404. Deploy with the updated client fetchRoute/RouteRow.
+Fields still follow legacy RouteDetailDto pending the Places/statistics migration.
+
+### Timing consistency (2026-11-26)
+
+Route stats now include walkingDurationMinutes, visitDurationMinutes and
+totalDurationMinutes; durationMinutes remains the total alias. Existing stored
+duration values are ignored by the DTO mapper in favour of actual stop metadata.
+Stop edits and future seed runs persist corrected totals. No schema migration is required.
+Walking/distance remain straight-line estimates, not walking-provider results.
+
+### Place migration preview (2026-11-26)
+
+The candidate lives in `apps/api/prisma/places-preview`, outside the active Prisma
+schema and migration history. `npm run db:places:verify` rehearses it on fresh local
+test databases using only public content, and verifies rollback and source preservation.
+It does not migrate the running API database. See `../docs/integration/places-migration-plan.md`.
+
+### Isolated Places API (2026-11-26)
+
+`npm run places:dev` starts the local preview on 127.0.0.1:4050 using only a verified
+preview DB. `npm run places:request -- GET /api/v1/admin/places` inspects it with the
+ignored short-lived local token. `npm run test:places:api` runs 21 real HTTP/DB tests.
+See `scripts/places-preview/README.md` for prerequisites and limits. Main API stays on 4000.

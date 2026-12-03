@@ -38,3 +38,6 @@ uploads/
 
 # Working documents (source specification, screenshots)
 claudeworks/
+
+# Isolated Prisma preview client (never replace the active client)
+apps/api/prisma/places-preview/generated/

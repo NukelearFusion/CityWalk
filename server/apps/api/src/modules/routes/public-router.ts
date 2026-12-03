@@ -1,11 +1,16 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import type { Prisma } from '@prisma/client';
-import { PAGINATION, routeQuerySchema, slugSchema, type RouteQuery } from '@citywalk/shared';
+import {
+  PAGINATION,
+  routeQuerySchema,
+  idSchema,
+  slugSchema,
+  type RouteListResponse,
+} from '@citywalk/shared';
 import { HttpError } from '../../lib/http-error.js';
 import { prisma } from '../../lib/prisma.js';
 import { validate, validated } from '../../middleware/validate.js';
-import { toRouteDetailDto, toRouteSummaryDto } from './mappers.js';
+import { routeStatsInclude, toRouteDetailDto, toRouteSummaryDto } from './mappers.js';
 
 /**
  * Public route browsing (spec 4.1.2 – 4.1.7, 4.1.11 – 4.1.13, 4.1.16 – 4.1.20).
@@ -13,94 +18,18 @@ import { toRouteDetailDto, toRouteSummaryDto } from './mappers.js';
  */
 export const publicRoutesRouter: Router = Router();
 
-const withCity = { city: { select: { id: true, slug: true, name: true } } } as const;
+const withCity = routeStatsInclude;
 
-const ORDER_BY: Record<RouteQuery['sort'], Prisma.RouteOrderByWithRelationInput[]> = {
-  newest: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
-  duration_asc: [{ durationMinutes: 'asc' }],
-  duration_desc: [{ durationMinutes: 'desc' }],
-  distance_asc: [{ distanceMeters: 'asc' }],
-};
-
-/** Folds free text into the slug alphabet: "Droga Królewska" → "droga-krolewska". */
-function toSlugTerm(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/ł/g, 'l')
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
-
-/** Translates validated query parameters into a database filter. */
-function buildFilter(query: RouteQuery): Prisma.RouteWhereInput {
-  const where: Prisma.RouteWhereInput = { status: 'PUBLISHED' };
-
-  if (query.city) where.city = { slug: query.city };
-  if (query.category) where.category = query.category;
-
-  if (query.minDurationMinutes !== undefined || query.maxDurationMinutes !== undefined) {
-    where.durationMinutes = {
-      ...(query.minDurationMinutes !== undefined ? { gte: query.minDurationMinutes } : {}),
-      ...(query.maxDurationMinutes !== undefined ? { lte: query.maxDurationMinutes } : {}),
-    };
-  }
-
-  if (query.minDistanceKm !== undefined || query.maxDistanceKm !== undefined) {
-    where.distanceMeters = {
-      ...(query.minDistanceKm !== undefined ? { gte: Math.round(query.minDistanceKm * 1000) } : {}),
-      ...(query.maxDistanceKm !== undefined ? { lte: Math.round(query.maxDistanceKm * 1000) } : {}),
-    };
-  }
-
-  if (query.q) {
-    // `contains` with `insensitive` compiles to ILIKE, which is enough at this
-    // data volume and avoids depending on a full-text extension.
-    const matches: Prisma.RouteWhereInput[] = [
-      { name: { contains: query.q, mode: 'insensitive' } },
-      { summary: { contains: query.q, mode: 'insensitive' } },
-      { city: { name: { contains: query.q, mode: 'insensitive' } } },
-    ];
-
-    // ILIKE does not ignore diacritics, so "krakow" would miss "Kraków". Slugs
-    // are plain ASCII, which makes them a cheap diacritic-insensitive match.
-    const slugTerm = toSlugTerm(query.q);
-    if (slugTerm) {
-      matches.push({ slug: { contains: slugTerm } }, { city: { slug: { contains: slugTerm } } });
-    }
-
-    where.OR = matches;
-  }
-
-  return where;
-}
-
-/** Paginated listing with search and filters. */
+/** Complete public listing in fixed name/ID order, with only a cityId filter. */
 publicRoutesRouter.get('/', validate('query', routeQuerySchema), async (req, res) => {
-  const query = validated<typeof routeQuerySchema>(req, 'query') as RouteQuery;
-  const where = buildFilter(query);
-
-  const [items, total] = await Promise.all([
-    prisma.route.findMany({
-      where,
-      include: withCity,
-      orderBy: ORDER_BY[query.sort],
-      skip: (query.page - 1) * query.limit,
-      take: query.limit,
-    }),
-    prisma.route.count({ where }),
-  ]);
-
-  res.json({
-    items: items.map(toRouteSummaryDto),
-    meta: {
-      page: query.page,
-      limit: query.limit,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / query.limit)),
-    },
+  const query = validated<typeof routeQuerySchema>(req, 'query');
+  const routes = await prisma.route.findMany({
+    where: { status: 'PUBLISHED', ...(query.cityId ? { cityId: query.cityId } : {}) },
+    include: withCity,
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
   });
+  const body: RouteListResponse = { data: routes.map(toRouteSummaryDto) };
+  res.json(body);
 });
 
 /** Routes highlighted on the home page (spec 4.1.1). */
@@ -121,25 +50,28 @@ publicRoutesRouter.get(
   },
 );
 
-/** Full route payload for the detail screen. */
+/** ID is canonical; a missing ID may resolve a legacy slug bookmark. */
 publicRoutesRouter.get(
-  '/:slug',
-  validate('params', z.object({ slug: slugSchema })),
+  '/:identifier',
+  validate('params', z.object({ identifier: idSchema.or(slugSchema) })),
   async (req, res) => {
-    const { slug } = validated<z.ZodObject<{ slug: typeof slugSchema }>>(req, 'params');
-
-    const route = await prisma.route.findFirst({
-      where: { slug, status: 'PUBLISHED' },
-      include: {
-        ...withCity,
-        stops: { orderBy: { position: 'asc' } },
-        images: { orderBy: { position: 'asc' } },
-      },
-    });
-
+    const { identifier } = req.valid.params as { identifier: string };
+    const include = {
+      ...withCity,
+      stops: { orderBy: { position: 'asc' as const } },
+      images: { orderBy: { position: 'asc' as const } },
+    };
+    const byId = await prisma.route.findFirst({ where: { id: identifier }, include });
+    // A hidden ID must not fall through to another route whose slug happens to match.
+    if (byId && byId.status !== 'PUBLISHED') throw HttpError.notFound('Route not found');
+    const route =
+      byId ??
+      (await prisma.route.findFirst({
+        where: { slug: identifier, status: 'PUBLISHED' },
+        include,
+      }));
     if (!route) throw HttpError.notFound('Route not found');
-
-    res.json({ route: toRouteDetailDto(route) });
+    res.json({ data: toRouteDetailDto(route) });
   },
 );
 

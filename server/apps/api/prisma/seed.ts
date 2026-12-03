@@ -1,5 +1,5 @@
 import { PrismaClient, type Prisma } from '@prisma/client';
-import { estimateWalkingMinutes, pathLength } from '@citywalk/shared';
+import { estimateWalkingMinutes, estimateRouteTiming, pathLength } from '@citywalk/shared';
 
 /**
  * Database seed.
@@ -679,12 +679,21 @@ async function seedStopDetails(): Promise<void> {
   }
 
   const routes = await prisma.route.findMany({
-    select: { id: true, stops: { select: { costPln: true } } },
+    select: {
+      id: true,
+      stops: {
+        select: { costPln: true, latitude: true, longitude: true, visitMinutes: true },
+        orderBy: { position: 'asc' },
+      },
+    },
   });
   for (const route of routes) {
     await prisma.route.update({
       where: { id: route.id },
-      data: { costPln: route.stops.reduce((sum, stop) => sum + stop.costPln, 0) },
+      data: {
+        costPln: route.stops.reduce((sum, stop) => sum + stop.costPln, 0),
+        durationMinutes: estimateRouteTiming(route.stops).totalDurationMinutes,
+      },
     });
   }
 }

@@ -1,0 +1,45 @@
+name: NestJS Users Lab
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  users-lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: examples/nestjs-users
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5544"
+      DB_USERNAME: nest_lab
+      DB_PASSWORD: ci_only_password
+      DB_DATABASE: nest_users_test
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: nest_lab
+          POSTGRES_PASSWORD: ci_only_password
+          POSTGRES_DB: nest_users_test
+        ports:
+          - 5544:5432
+        options: >-
+          --health-cmd "pg_isready -U nest_lab -d nest_users_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24.11.0"
+          cache: npm
+          cache-dependency-path: examples/nestjs-users/package-lock.json
+      - run: npm ci
+      - run: npm run db:migrate
+      - run: npm test -- --runInBand
+      - run: npm run test:e2e -- --runInBand
+      - run: npm run build

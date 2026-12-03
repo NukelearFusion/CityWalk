@@ -18,7 +18,7 @@ import { HttpError } from '../../lib/http-error.js';
 import { prisma } from '../../lib/prisma.js';
 import { requireAdmin } from '../../middleware/auth.js';
 import { validate, validated } from '../../middleware/validate.js';
-import { toRouteDetailDto, toRouteSummaryDto } from './mappers.js';
+import { routeStatsInclude, toRouteDetailDto, toRouteSummaryDto } from './mappers.js';
 import { recalculateRouteStats, renumberStops } from './service.js';
 
 /** Route and stop management (spec 4.1.26 – 4.1.31, 4.1.34, 4.1.35). */
@@ -29,7 +29,7 @@ adminRoutesRouter.use(requireAdmin);
 const idParams = z.object({ id: idSchema });
 const stopParams = z.object({ id: idSchema, stopId: idSchema });
 
-const withCity = { city: { select: { id: true, slug: true, name: true } } } as const;
+const withCity = routeStatsInclude;
 
 /** Every route, drafts included. */
 adminRoutesRouter.get('/', async (_req, res) => {

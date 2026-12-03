@@ -7,3 +7,4 @@ export * from './schemas/common.js';
 export * from './schemas/route.js';
 export * from './schemas/stop.js';
 export * from './schemas/plan.js';
+export * from './schemas/category.js';
