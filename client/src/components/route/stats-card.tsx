@@ -16,12 +16,14 @@ export function StatsCard({ items }: { items: StatItem[] }) {
     <Card
       style={{
         flexDirection: 'row',
+        flexWrap: 'wrap',
+        rowGap: theme.spacing.lg,
         paddingVertical: theme.spacing.lg,
         paddingHorizontal: theme.spacing.sm,
       }}
     >
       {items.map((item) => (
-        <View key={item.label} style={{ flex: 1, alignItems: 'center', gap: 2 }}>
+        <View key={item.label} style={{ flexGrow: 1, flexBasis: items.length > 4 ? '33.333%' : 0, alignItems: 'center', gap: 2 }}>
           <Text variant="heading" style={{ fontSize: 19, lineHeight: 24 }}>
             {item.value}
           </Text>

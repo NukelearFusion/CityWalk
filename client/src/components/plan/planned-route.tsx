@@ -1,48 +1,46 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Switch, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { RouteOverview } from '@/components/itinerary/route-overview';
-import { SavePlanButton } from '@/components/save-buttons';
 import { Page } from '@/components/layout/page';
-import { EmptyState } from '@/components/ui/state-view';
+import { Button } from '@/components/ui/button';
+import { EmptyState, LoadingState } from '@/components/ui/state-view';
+import { Text } from '@/components/ui/text';
 import { usePlan } from '@/context/plan';
 import { useI18n } from '@/i18n';
-import { formatDistance, formatHours } from '@/lib/format';
-import { itineraryFromPlan } from '@/lib/plan-copy';
+import { formatDistance, formatDuration } from '@/lib/format';
+import { itineraryFromGeneratedRoute } from '@/lib/browse';
+import { generationErrorMessage } from '@/lib/plan-copy';
+import { useTheme } from '@/theme';
 import type { Itinerary } from '@/types/itinerary';
-import type { Plan } from '@/types/plan';
+import type { GeneratedRoute } from '@/types/api';
 
-/** Renders its children with the current plan, or invites the user to build one. */
-export function PlannedRouteGate({
-  children,
-}: {
-  children: (plan: Plan, itinerary: Itinerary) => ReactNode;
+export function PlannedRouteGate({ children }: {
+  children: (plan: GeneratedRoute, itinerary: Itinerary) => ReactNode;
 }) {
-  const i18n = useI18n();
-  const { t } = i18n;
+  const { t } = useI18n();
   const router = useRouter();
-  const { plan } = usePlan();
-
+  const { plan, ready } = usePlan();
+  if (!ready) return <Page edgeTop><LoadingState /></Page>;
   if (!plan) {
     return (
       <Page edgeTop>
-        <EmptyState
-          icon="trail-sign-outline"
-          title={t.myRoute.emptyTitle}
-          body={t.myRoute.emptyBody}
-          action={{ label: t.myRoute.cta, onPress: () => router.push('/plan/interests') }}
-        />
+        <EmptyState icon="trail-sign-outline" title={t.myRoute.emptyTitle} body={t.myRoute.emptyBody}
+          action={{ label: t.myRoute.cta, onPress: () => router.push('/plan/interests') }} />
       </Page>
     );
   }
-
-  return <>{children(plan, itineraryFromPlan(plan, i18n))}</>;
+  return <>{children(plan, itineraryFromGeneratedRoute(plan))}</>;
 }
 
-/** The generated route in the Route screen layout from the mockup. */
+/** The complete API result, with regeneration that preserves the current route on failure. */
 export function PlannedRouteOverview() {
   const i18n = useI18n();
   const { t, format } = i18n;
+  const theme = useTheme();
   const router = useRouter();
+  const { regenerate, generating, failure, canRegenerate } = usePlan();
+  const [excludeCurrent, setExcludeCurrent] = useState(true);
 
   return (
     <PlannedRouteGate>
@@ -51,20 +49,39 @@ export function PlannedRouteOverview() {
           itinerary={itinerary}
           eyebrow={format(t.plan.eyebrow, { city: plan.city.name })}
           stats={[
-            { value: formatHours(plan.stats.durationMinutes, i18n), label: t.route.statDuration },
-            { value: formatDistance(plan.stats.distanceMeters, i18n), label: t.route.statWalking },
-            { value: String(plan.stats.stopCount), label: t.route.statStops },
-            {
-              value: format(t.units.approxCurrency, { value: plan.stats.costPln }),
-              label: t.route.statCost,
-            },
+            { value: formatDuration(plan.statistics.totalDurationMinutes, i18n), label: t.route.statDuration },
+            { value: formatDistance(plan.statistics.distanceMeters, i18n), label: t.route.statWalking },
+            { value: String(plan.statistics.stopCount), label: t.route.statStops },
+            { value: format(t.units.approxCurrency, { value: plan.statistics.estimatedCostPln }), label: t.route.statCost },
+            { value: formatDuration(plan.statistics.walkingDurationMinutes, i18n), label: t.route.statWalkingTime },
+            { value: formatDuration(plan.statistics.visitDurationMinutes, i18n), label: t.route.statVisitTime },
           ]}
-          accessory={<SavePlanButton plan={plan} />}
-          secondary={{
-            icon: 'refresh',
-            label: t.plan.change,
-            onPress: () => router.push('/plan/interests'),
-          }}
+          accessory={
+            <View style={{ gap: theme.spacing.md }}>
+              {canRegenerate ? (
+                <>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
+                    <Switch value={excludeCurrent} onValueChange={setExcludeCurrent} disabled={generating}
+                      accessibilityLabel={t.plan.excludeCurrent}
+                      trackColor={{ true: theme.colors.accent }} />
+                    <Text variant="body" style={{ flexShrink: 1 }}>{t.plan.excludeCurrent}</Text>
+                  </View>
+                  <Text variant="caption" color="textMuted">{t.plan.regenerationHint}</Text>
+                  <Button label={generating ? t.plan.generating : t.plan.regenerate} icon="refresh"
+                    disabled={generating} onPress={() => void regenerate(
+                      excludeCurrent ? plan.stops.map(({ place }) => place.id) : [],
+                    )} />
+                </>
+              ) : null}
+              <Button label={t.plan.change} variant="outline" disabled={generating}
+                onPress={() => router.push('/plan/interests')} />
+              {failure ? (
+                <Text variant="body" color="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">
+                  {generationErrorMessage(failure, i18n)} {t.plan.keepCurrent}
+                </Text>
+              ) : null}
+            </View>
+          }
         />
       )}
     </PlannedRouteGate>

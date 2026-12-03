@@ -1,367 +1,206 @@
-import { estimateWalkingMinutes, pathLength } from '@/lib/geo';
-import type { City, RouteDetail, RouteStop } from '@/types/domain';
+import type { components } from './generated';
+import type { GenerateRouteRequest, GeneratedRoute, ErrorResponse } from '../types/api';
+import { validateGenerationRequest, WALKING_LIMITS } from '../lib/generator';
 
-/**
- * Development fixtures.
- *
- * Coordinates are real, so the map renders a plausible walk through each city.
- * Distance and duration are computed from the geometry by the same functions
- * the backend uses, which keeps the mock and the production data consistent.
- */
+export const citiesFixture = {
+  data: [{
+    id: 'city_poznan', name: 'Poznań',
+    description: 'Spacery po historycznym centrum Poznania.',
+    centerLatitude: 52.4083, centerLongitude: 16.9342,
+  }],
+} satisfies components['schemas']['CitiesResponse'];
 
-interface StopSeed {
-  name: string;
-  description: string;
-  latitude: number;
-  longitude: number;
-}
+export const categoriesFixture = {
+  data: [
+    { id: 'sightseeing', name: 'Zwiedzanie' },
+    { id: 'food', name: 'Jedzenie' },
+    { id: 'entertainment', name: 'Rozrywka' },
+    { id: 'nature', name: 'Przyroda' },
+  ],
+} satisfies components['schemas']['CategoriesResponse'];
 
-interface RouteSeed {
-  slug: string;
-  name: string;
-  summary: string;
-  description: string;
-  category: RouteDetail['category'];
-  citySlug: string;
-  publishedAt: string;
-  stops: StopSeed[];
-}
-
-const CITY_SEEDS: Omit<City, 'routeCount'>[] = [
-  {
-    id: 'city_krakow',
-    slug: 'krakow',
-    name: 'Kraków',
-    country: 'Polska',
-    description:
-      'Dawna stolica Polski, miasto królów i studentów. Zabytkowe centrum wpisane na listę UNESCO można obejść pieszo w jeden dzień.',
-    coverImageUrl: null,
-    centerLatitude: 50.0614,
-    centerLongitude: 19.9366,
-    defaultZoom: 14,
-  },
-  {
-    id: 'city_wroclaw',
-    slug: 'wroclaw',
-    name: 'Wrocław',
-    country: 'Polska',
-    description:
-      'Miasto stu mostów i krasnali, rozłożone na dwunastu wyspach Odry. Kolorowe kamienice Rynku sąsiadują z ceglaną Ostrowem Tumskim.',
-    coverImageUrl: null,
-    centerLatitude: 51.1099,
-    centerLongitude: 17.0322,
-    defaultZoom: 14,
-  },
-  {
-    id: 'city_gdansk',
-    slug: 'gdansk',
-    name: 'Gdańsk',
-    country: 'Polska',
-    description:
-      'Hanzeatycki port nad Motławą, z odbudowaną Drogą Królewską i historią Solidarności zapisaną w stoczni.',
-    coverImageUrl: null,
-    centerLatitude: 54.3489,
-    centerLongitude: 18.6533,
-    defaultZoom: 14,
-  },
-];
-
-const ROUTE_SEEDS: RouteSeed[] = [
-  {
-    slug: 'krakow-droga-krolewska',
-    name: 'Droga Królewska',
-    summary: 'Od Barbakanu przez Rynek aż na Wawel — trasa koronacyjna polskich królów.',
-    description:
-      'Klasyczna trasa przez Stare Miasto, którą od XIV wieku podążały orszaki koronacyjne. Prowadzi przez najważniejsze zabytki Krakowa i kończy się na Wzgórzu Wawelskim. Trasa jest płaska, na końcu czeka łagodne podejście pod zamek.',
-    category: 'HISTORICAL',
-    citySlug: 'krakow',
-    publishedAt: '2026-03-14T10:00:00.000Z',
-    stops: [
-      {
-        name: 'Barbakan',
-        description:
-          'Gotycka budowla obronna z 1499 roku, jedna z trzech zachowanych w Europie. Mury mają ponad trzy metry grubości.',
-        latitude: 50.0654,
-        longitude: 19.9415,
-      },
-      {
-        name: 'Brama Floriańska',
-        description:
-          'Jedyna zachowana brama miejska średniowiecznego Krakowa i początek Drogi Królewskiej.',
-        latitude: 50.0648,
-        longitude: 19.9411,
-      },
-      {
-        name: 'Rynek Główny',
-        description:
-          'Największy średniowieczny rynek Europy o powierzchni czterech hektarów. Układ ulic nie zmienił się od 1257 roku.',
-        latitude: 50.0617,
-        longitude: 19.9373,
-      },
-      {
-        name: 'Kościół Mariacki',
-        description:
-          'Bazylika z ołtarzem Wita Stwosza. Z wyższej wieży co godzinę rozbrzmiewa hejnał, urwany w połowie taktu.',
-        latitude: 50.0617,
-        longitude: 19.9394,
-      },
-      {
-        name: 'Sukiennice',
-        description:
-          'Renesansowa hala targowa w środku Rynku, do dziś pełniąca funkcję handlową. Na piętrze galeria sztuki polskiej.',
-        latitude: 50.0616,
-        longitude: 19.9373,
-      },
-      {
-        name: 'Collegium Maius',
-        description:
-          'Najstarszy budynek Uniwersytetu Jagiellońskiego. Studiował tu Mikołaj Kopernik, w muzeum stoją jego instrumenty.',
-        latitude: 50.0614,
-        longitude: 19.9327,
-      },
-      {
-        name: 'Wawel',
-        description:
-          'Zamek królewski i katedra na wapiennym wzgórzu nad Wisłą. Miejsce koronacji i pochówku polskich władców.',
-        latitude: 50.054,
-        longitude: 19.9354,
-      },
-    ],
-  },
-  {
-    slug: 'krakow-kazimierz',
-    name: 'Kazimierz i Podgórze',
-    summary: 'Dawna dzielnica żydowska, dziś centrum nocnego życia miasta.',
-    description:
-      'Spacer po Kazimierzu, przez most nad Wisłą aż do Podgórza. Trasa łączy synagogi, klimatyczne podwórka i miejsca pamięci po getcie krakowskim.',
-    category: 'CULTURE',
-    citySlug: 'krakow',
-    publishedAt: '2026-04-02T10:00:00.000Z',
-    stops: [
-      {
-        name: 'Plac Nowy',
-        description:
-          'Serce Kazimierza z okrągłą halą targową. Wieczorami plac wypełniają stoliki okolicznych barów.',
-        latitude: 50.0513,
-        longitude: 19.9448,
-      },
-      {
-        name: 'Synagoga Stara',
-        description:
-          'Najstarsza zachowana synagoga w Polsce, wzniesiona na przełomie XV i XVI wieku. Obecnie muzeum.',
-        latitude: 50.0515,
-        longitude: 19.9457,
-      },
-      {
-        name: 'Ulica Szeroka',
-        description:
-          'Właściwie plac, a nie ulica — historyczne centrum żydowskiego Kazimierza otoczone czterema synagogami.',
-        latitude: 50.0519,
-        longitude: 19.9462,
-      },
-      {
-        name: 'Most Bernatka',
-        description:
-          'Kładka pieszo-rowerowa nad Wisłą, obwieszona kłódkami i akrobatycznymi rzeźbami.',
-        latitude: 50.0484,
-        longitude: 19.9497,
-      },
-      {
-        name: 'Plac Bohaterów Getta',
-        description:
-          'Miejsce pamięci z siedemdziesięcioma żeliwnymi krzesłami, symbolizującymi wywózki z getta.',
-        latitude: 50.0463,
-        longitude: 19.9525,
-      },
-    ],
-  },
-  {
-    slug: 'wroclaw-rynek-ostrow',
-    name: 'Rynek i Ostrów Tumski',
-    summary: 'Od kolorowych kamienic Rynku do najstarszej części miasta.',
-    description:
-      'Trasa prowadzi przez wrocławską starówkę i kończy się na Ostrowie Tumskim, gdzie o zmierzchu latarnik zapala gazowe latarnie. Po drodze warto liczyć krasnale — jest ich w mieście ponad sześćset.',
-    category: 'ARCHITECTURE',
-    citySlug: 'wroclaw',
-    publishedAt: '2026-02-20T10:00:00.000Z',
-    stops: [
-      {
-        name: 'Rynek',
-        description:
-          'Jeden z największych rynków Europy z gotyckim ratuszem, otoczony pierzejami kolorowych kamienic.',
-        latitude: 51.1099,
-        longitude: 17.0322,
-      },
-      {
-        name: 'Aula Leopoldina',
-        description:
-          'Barokowa sala Uniwersytetu Wrocławskiego z 1732 roku — freski, złocenia i rzeźby na całym sklepieniu.',
-        latitude: 51.114,
-        longitude: 17.0333,
-      },
-      {
-        name: 'Hala Targowa',
-        description:
-          'Czynna od 1908 roku hala z żelbetowymi łukami. Na parterze warzywa, na antresoli kwiaty i rękodzieło.',
-        latitude: 51.1132,
-        longitude: 17.0424,
-      },
-      {
-        name: 'Most Tumski',
-        description: 'Zielony most zakochanych łączący Wyspę Piasek z Ostrowem Tumskim.',
-        latitude: 51.114,
-        longitude: 17.0446,
-      },
-      {
-        name: 'Katedra św. Jana Chrzciciela',
-        description:
-          'Gotycka katedra z tarasem widokowym na wieży. Najstarsza część Wrocławia, początki sięgają X wieku.',
-        latitude: 51.1145,
-        longitude: 17.0455,
-      },
-    ],
-  },
-  {
-    slug: 'wroclaw-zielony-wroclaw',
-    name: 'Zielony Wrocław',
-    summary: 'Park Szczytnicki, Hala Stulecia i ogród japoński.',
-    description:
-      'Spokojniejsza trasa poza centrum, prowadząca przez największy park miasta do Hali Stulecia wpisanej na listę UNESCO.',
-    category: 'NATURE',
-    citySlug: 'wroclaw',
-    publishedAt: '2026-05-08T10:00:00.000Z',
-    stops: [
-      {
-        name: 'Ogród Japoński',
-        description:
-          'Założony w 1913 roku ogród z mostkami, wodospadem i karpiami koi. Wstęp sezonowy.',
-        latitude: 51.1074,
-        longitude: 17.0762,
-      },
-      {
-        name: 'Park Szczytnicki',
-        description:
-          'Ponad sto hektarów starodrzewu, jeden z najstarszych parków miejskich w Polsce.',
-        latitude: 51.1096,
-        longitude: 17.0781,
-      },
-      {
-        name: 'Hala Stulecia',
-        description:
-          'Żelbetowa kopuła z 1913 roku o rozpiętości 65 metrów, przełomowa konstrukcja w skali świata.',
-        latitude: 51.1069,
-        longitude: 17.0772,
-      },
-      {
-        name: 'Pergola i fontanna',
-        description:
-          'Półkolista pergola z multimedialną fontanną, wieczorem pokazy światła i muzyki.',
-        latitude: 51.1063,
-        longitude: 17.0785,
-      },
-    ],
-  },
-  {
-    slug: 'gdansk-droga-krolewska',
-    name: 'Główne Miasto nad Motławą',
-    summary: 'Długi Targ, Żuraw i nabrzeże dawnego portu hanzeatyckiego.',
-    description:
-      'Trasa przez odbudowane po wojnie Główne Miasto. Kończy się spacerem wzdłuż Motławy, skąd odpływają tramwaje wodne na Westerplatte.',
-    category: 'HISTORICAL',
-    citySlug: 'gdansk',
-    publishedAt: '2026-01-30T10:00:00.000Z',
-    stops: [
-      {
-        name: 'Brama Wyżynna',
-        description: 'Renesansowa brama z 1588 roku, historyczny początek Drogi Królewskiej.',
-        latitude: 54.3487,
-        longitude: 18.6467,
-      },
-      {
-        name: 'Fontanna Neptuna',
-        description:
-          'Symbol miasta od 1633 roku. Legenda mówi, że to Neptun stworzył gdańską goldwasser.',
-        latitude: 54.3489,
-        longitude: 18.6529,
-      },
-      {
-        name: 'Bazylika Mariacka',
-        description:
-          'Największy ceglany kościół świata, mieści około 25 tysięcy osób. Z wieży rozciąga się widok na deltę Wisły.',
-        latitude: 54.3497,
-        longitude: 18.6531,
-      },
-      {
-        name: 'Długi Targ',
-        description:
-          'Reprezentacyjny plac z Dworem Artusa i pierzeją najbogatszych kamienic kupieckich.',
-        latitude: 54.3489,
-        longitude: 18.6533,
-      },
-      {
-        name: 'Brama Zielona',
-        description: 'Dawna rezydencja królewska zamykająca Długi Targ od strony Motławy.',
-        latitude: 54.3487,
-        longitude: 18.656,
-      },
-      {
-        name: 'Żuraw',
-        description:
-          'Największy średniowieczny dźwig portowy Europy, napędzany kołami deptakowymi. Podnosił ładunki o masie czterech ton.',
-        latitude: 54.3502,
-        longitude: 18.6573,
-      },
-    ],
-  },
-];
-
-/** Builds the full stop list with positions and identifiers. */
-function buildStops(routeSlug: string, seeds: StopSeed[]): RouteStop[] {
-  return seeds.map((seed, index) => ({
-    id: `${routeSlug}__stop_${index + 1}`,
-    position: index + 1,
-    name: seed.name,
-    description: seed.description,
-    latitude: seed.latitude,
-    longitude: seed.longitude,
-    imageUrl: null,
-  }));
-}
-
-const citiesBySlug = new Map(CITY_SEEDS.map((city) => [city.slug, city]));
-
-export const MOCK_ROUTES: RouteDetail[] = ROUTE_SEEDS.map((seed) => {
-  const city = citiesBySlug.get(seed.citySlug);
-  if (!city) {
-    throw new Error(`Mock route "${seed.slug}" references unknown city "${seed.citySlug}"`);
-  }
-
-  const stops = buildStops(seed.slug, seed.stops);
-  const distanceMeters = pathLength(stops);
-
-  return {
-    id: `route_${seed.slug}`,
-    slug: seed.slug,
-    name: seed.name,
-    summary: seed.summary,
-    description: seed.description,
-    category: seed.category,
-    status: 'PUBLISHED',
-    coverImageUrl: null,
-    city: { id: city.id, slug: city.slug, name: city.name },
-    stats: {
-      distanceMeters,
-      durationMinutes: estimateWalkingMinutes(distanceMeters, stops.length),
-      stopCount: stops.length,
+// Illustrative contract example, not a provider-verified pedestrian path.
+export const routeFixture = {
+  data: {
+    id: 'route_stare_miasto', city: { id: 'city_poznan', name: 'Poznań' },
+    title: 'Serce Starego Miasta', shortDescription: 'Krótki spacer od Rynku do Fary.',
+    imageUrl: null, categoryIds: ['sightseeing', 'entertainment'],
+    description: 'Spacer po historycznym centrum z czasem na zwiedzanie.',
+    statistics: {
+      distanceMeters: 250, walkingDurationMinutes: 4, visitDurationMinutes: 60,
+      totalDurationMinutes: 64, estimatedCostPln: 0, stopCount: 2,
     },
-    stops,
-    images: [],
-    startingPoint: stops[0] ?? null,
-    publishedAt: seed.publishedAt,
-  };
-});
+    stops: [
+      {
+        position: 1,
+        place: {
+          id: 'place_stary_rynek', cityId: 'city_poznan', name: 'Stary Rynek',
+          description: 'Historyczny rynek z renesansowym ratuszem.',
+          address: 'Stary Rynek, Poznań', latitude: 52.4083, longitude: 16.9342,
+          categoryIds: ['sightseeing', 'entertainment'], visitDurationMinutes: 30, estimatedCostPln: 0, imageUrl: null,
+        },
+      },
+      {
+        position: 2,
+        place: {
+          id: 'place_fara', cityId: 'city_poznan', name: 'Fara Poznańska',
+          description: 'Barokowa bazylika przy ulicy Gołębiej.',
+          address: 'ul. Gołębia 1, Poznań', latitude: 52.4065, longitude: 16.9345,
+          categoryIds: ['sightseeing'], visitDurationMinutes: 30, estimatedCostPln: 0, imageUrl: null,
+        },
+      },
+    ],
+    geometry: {
+      type: 'LineString',
+      coordinates: [
+        [16.9342, 52.4083], [16.9348, 52.4083], [16.9348, 52.4075],
+        [16.9348, 52.4068], [16.9345, 52.4065],
+      ],
+    },
+  },
+} satisfies components['schemas']['CuratedRouteResponse'];
 
-export const MOCK_CITIES: City[] = CITY_SEEDS.map((city) => ({
-  ...city,
-  routeCount: MOCK_ROUTES.filter((route) => route.city.slug === city.slug).length,
-}));
+const route = routeFixture.data;
+export const routesFixture = {
+  data: [{
+    id: route.id, city: route.city, title: route.title, shortDescription: route.shortDescription,
+    imageUrl: route.imageUrl, categoryIds: route.categoryIds, statistics: route.statistics,
+  }],
+} satisfies components['schemas']['RoutesResponse'];
+
+export const generatedRouteFixture = {
+  data: {
+    city: route.city, title: route.title, categoryIds: route.categoryIds,
+    statistics: route.statistics, stops: route.stops, geometry: route.geometry,
+  },
+} satisfies components['schemas']['GeneratedRouteResponse'];
+
+// Fixed complete alternatives, not a route-generation algorithm. All paths and
+// estimates are illustrative development fixtures, not provider-verified data.
+export const generatedRouteFixtures: GeneratedRoute[] = [
+  generatedRouteFixture.data,
+  {
+    city: route.city, title: 'Od Placu Wolności do Zamku', categoryIds: ['sightseeing', 'entertainment'],
+    statistics: {
+      distanceMeters: 1100, walkingDurationMinutes: 16, visitDurationMinutes: 60,
+      totalDurationMinutes: 76, estimatedCostPln: 0, stopCount: 2,
+    },
+    stops: [
+      { position: 1, place: {
+        id: 'place_plac_wolnosci', cityId: 'city_poznan', name: 'Plac Wolności',
+        description: 'Śródmiejski plac z fontanną i przestrzenią wydarzeń kulturalnych.',
+        address: 'Plac Wolności, Poznań', latitude: 52.4085, longitude: 16.9294,
+        categoryIds: ['sightseeing', 'entertainment'], visitDurationMinutes: 30, estimatedCostPln: 0, imageUrl: null,
+      } },
+      { position: 2, place: {
+        id: 'place_zamek', cityId: 'city_poznan', name: 'Zamek Cesarski',
+        description: 'Dawna rezydencja cesarska, dziś centrum kultury. Spacer po otoczeniu zamku.',
+        address: 'ul. Święty Marcin 80/82, Poznań', latitude: 52.4070, longitude: 16.9187,
+        categoryIds: ['sightseeing', 'entertainment'], visitDurationMinutes: 30, estimatedCostPln: 0, imageUrl: null,
+      } },
+    ],
+    geometry: { type: 'LineString', coordinates: [
+      [16.9294, 52.4085], [16.9281, 52.4085], [16.9281, 52.4077],
+      [16.9247, 52.4077], [16.9247, 52.4065], [16.9190, 52.4065], [16.9187, 52.4070],
+    ] },
+  },
+  {
+    city: route.city, title: 'Rogale i kawa na Starym Mieście', categoryIds: ['sightseeing', 'food', 'entertainment'],
+    statistics: {
+      distanceMeters: 350, walkingDurationMinutes: 5, visitDurationMinutes: 100,
+      totalDurationMinutes: 105, estimatedCostPln: 95, stopCount: 2,
+    },
+    stops: [
+      { position: 1, place: {
+        id: 'place_rogalowe', cityId: 'city_poznan', name: 'Rogalowe Muzeum Poznania',
+        description: 'Pokaz tradycji wypieku rogali świętomarcińskich. Koszt i czas są przykładowymi szacunkami.',
+        address: 'ul. Klasztorna 23, Poznań', latitude: 52.4087, longitude: 16.9355,
+        categoryIds: ['sightseeing', 'food', 'entertainment'], visitDurationMinutes: 60, estimatedCostPln: 60, imageUrl: null,
+      } },
+      { position: 2, place: {
+        id: 'place_weranda', cityId: 'city_poznan', name: 'Weranda Caffe',
+        description: 'Przerwa na kawę i coś słodkiego w pobliżu Fary. Koszt jest przykładowym szacunkiem.',
+        address: 'ul. Świętosławska 10, Poznań', latitude: 52.4067, longitude: 16.9343,
+        categoryIds: ['food'], visitDurationMinutes: 40, estimatedCostPln: 35, imageUrl: null,
+      } },
+    ],
+    geometry: { type: 'LineString', coordinates: [
+      [16.9355, 52.4087], [16.9355, 52.4083], [16.9343, 52.4083],
+      [16.9343, 52.4075], [16.9343, 52.4067],
+    ] },
+  },
+  {
+    city: route.city, title: 'Zieleń Sołacza i Cytadeli', categoryIds: ['nature'],
+    statistics: {
+      distanceMeters: 3900, walkingDurationMinutes: 56, visitDurationMinutes: 60,
+      totalDurationMinutes: 116, estimatedCostPln: 0, stopCount: 2,
+    },
+    stops: [
+      { position: 1, place: {
+        id: 'place_solacki', cityId: 'city_poznan', name: 'Park Sołacki',
+        description: 'Park ze stawami i alejkami wśród zieleni Sołacza.',
+        address: 'Park Sołacki, Poznań', latitude: 52.4231, longitude: 16.8988,
+        categoryIds: ['nature'], visitDurationMinutes: 30, estimatedCostPln: 0, imageUrl: null,
+      } },
+      { position: 2, place: {
+        id: 'place_cytadela', cityId: 'city_poznan', name: 'Park Cytadela',
+        description: 'Rozległy park z alejkami spacerowymi na terenie dawnego fortu.',
+        address: 'Park Cytadela, Poznań', latitude: 52.4215, longitude: 16.9354,
+        categoryIds: ['nature'], visitDurationMinutes: 30, estimatedCostPln: 0, imageUrl: null,
+      } },
+    ],
+    geometry: { type: 'LineString', coordinates: [
+      [16.8988, 52.4231], [16.9010, 52.4217], [16.9115, 52.4217],
+      [16.9233, 52.4193], [16.9237, 52.4250], [16.9287, 52.4267],
+      [16.9320, 52.4255], [16.9354, 52.4215],
+    ] },
+  },
+];
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+function failure(status: number, code: ErrorResponse['error']['code'], message: string): Response {
+  return json({ error: { code, message } } satisfies ErrorResponse, status);
+}
+
+/** Small, explicit in-memory implementation of the six public operations. */
+export async function mockRequest(method: string, resource: string, body?: unknown): Promise<Response> {
+  const [path, search] = resource.split('?');
+  const query = new URLSearchParams(search);
+  if ([...query.keys()].some((key) => path !== '/routes' || key !== 'cityId')) {
+    return failure(400, 'VALIDATION_ERROR', 'Unknown query parameter.');
+  }
+  if (method === 'get') {
+    if (path === '/cities') return json(citiesFixture);
+    if (path === '/categories') return json(categoriesFixture);
+    if (path === '/routes') {
+      const cityId = query.get('cityId');
+      return json({ data: routesFixture.data.filter((item) => !cityId || item.city.id === cityId) });
+    }
+    if (path === `/routes/${route.id}`) return json(routeFixture);
+    if (path.startsWith('/places/')) {
+      const place = generatedRouteFixtures.flatMap((item) => item.stops)
+        .find((stop) => stop.place.id === decodeURIComponent(path.slice(8)))?.place;
+      if (place) return json({ data: place } satisfies components['schemas']['PlaceResponse']);
+    }
+  }
+  if (method === 'post' && path === '/route-generator') {
+    const issues = validateGenerationRequest(body);
+    if (issues.length) return json({ error: {
+      code: 'VALIDATION_ERROR', message: 'Invalid generation preferences.', issues,
+    } } satisfies ErrorResponse, 400);
+    const input = body as GenerateRouteRequest;
+    if (input.cityId !== route.city.id) return failure(422, 'CITY_NOT_SUPPORTED', 'City is not supported.');
+    const match = generatedRouteFixtures.find((fixture) =>
+      fixture.statistics.totalDurationMinutes <= input.maxMinutes &&
+      fixture.statistics.estimatedCostPln <= input.budgetPln &&
+      fixture.statistics.distanceMeters <= WALKING_LIMITS[input.walkingIntensity] &&
+      fixture.stops.every(({ place }) =>
+        place.categoryIds.some((id) => input.categoryIds.includes(id)) &&
+        !input.excludePlaceIds?.includes(place.id)));
+    return match ? json({ data: match }) : failure(422, 'NO_FEASIBLE_ROUTE', 'No route matches these preferences.');
+  }
+  return failure(404, 'NOT_FOUND', 'Resource not found.');
+}

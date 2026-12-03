@@ -10,8 +10,14 @@
   # The site calls its own /api, which Netlify forwards to Render (below).
   # Same-origin requests keep the session cookie first-party, so browsers that
   # block third-party cookies (Safari, Brave) still let people sign in.
-  # Baked into the bundle at build time; a value set in the Netlify UI wins.
+  # Baked into the bundle at build time; file-based settings override the UI.
+  EXPO_PUBLIC_API_MOCK = "true"
   EXPO_PUBLIC_API_URL = "/api/v1"
+
+# Public frontend previews use fixtures while the backend is developed separately.
+# No API URL or Mapbox token is required by the mock API / Leaflet web map.
+[context.deploy-preview.environment]
+  EXPO_PUBLIC_API_MOCK = "true"
 
 # API proxy. Listed before the SPA rule so /api never falls through to index.html.
 [[redirects]]

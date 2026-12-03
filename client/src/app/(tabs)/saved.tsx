@@ -7,7 +7,7 @@ import {
   useSavedPlans,
   useSignOut,
 } from '@/api/account';
-import type { SavedPlan } from '@/api/client';
+import type { SavedPlan } from '@/api/legacy';
 import { Grid } from '@/components/layout/grid';
 import { Page } from '@/components/layout/page';
 import { RouteRow } from '@/components/route-row';
@@ -148,12 +148,12 @@ function SavedPlanRow({ saved }: { saved: SavedPlan }) {
   const { showPlan } = usePlan();
   const remove = useDeleteSavedPlan();
 
-  const { stats, city } = saved.plan;
+  const { statistics, city } = saved.plan;
   const meta = [
     city.name,
-    formatHours(stats.durationMinutes, i18n),
-    formatDistance(stats.distanceMeters, i18n),
-    format(t.units.approxCurrency, { value: stats.costPln }),
+    formatHours(statistics.totalDurationMinutes, i18n),
+    formatDistance(statistics.distanceMeters, i18n),
+    format(t.units.approxCurrency, { value: statistics.estimatedCostPln }),
   ].join(' · ');
 
   return (

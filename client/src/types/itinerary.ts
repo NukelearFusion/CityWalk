@@ -1,4 +1,5 @@
 import type { RouteCategory } from './domain';
+import type { CuratedRoute, Place } from './api';
 
 /** Kind of place, as the planner classifies stops. */
 export type StopCategory = 'SIGHTSEEING' | 'FOOD' | 'ENTERTAINMENT' | 'NATURE';
@@ -11,6 +12,8 @@ export type StopCategory = 'SIGHTSEEING' | 'FOOD' | 'ENTERTAINMENT' | 'NATURE';
  * undefined and the screens simply leave them out.
  */
 export interface ItineraryStop {
+  categoryIds?: Place['categoryIds'];
+  imageUrl?: Place['imageUrl'];
   id: string;
   position: number;
   name: string;
@@ -29,6 +32,8 @@ export interface ItineraryStop {
 }
 
 export interface Itinerary {
+  categoryIds?: CuratedRoute['categoryIds'];
+  geometry?: CuratedRoute['geometry'];
   /** Path of the route screen the map and stop screens return to. */
   backHref: string;
   title: string;

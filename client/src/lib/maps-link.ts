@@ -1,4 +1,6 @@
-import type { Coordinates } from './geo';
+import type { Place } from '../types/api';
+
+type Coordinates = Pick<Place, 'latitude' | 'longitude'>;
 
 /**
  * Google Maps walking directions through the given points, in order.

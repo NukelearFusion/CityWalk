@@ -5,26 +5,31 @@ React Native (Expo), iOS + Android, jeden kod źródłowy.
 
 ## Wymagania
 
-- Node.js 20+
-- Telefon z aplikacją **Expo Go** ([Android](https://play.google.com/store/apps/details?id=host.exp.exponent) / [iOS](https://apps.apple.com/app/expo-go/id982107779)) — telefon i komputer muszą być w tej samej sieci Wi-Fi
-- Opcjonalnie: Android Studio, jeśli chcesz uruchamiać na emulatorze
+- Node.js 22.13+.
+- Development build Trasy na telefonie lub emulatorze. Natywnego Mapbox nie ma w Expo Go.
+- Do lokalnego budowania: Xcode i CocoaPods dla iOS lub Android Studio, Android SDK i JDK dla Androida. Alternatywnie użyj istniejącego profilu EAS `development`.
 
 ## Uruchomienie
 
 ```bash
 npm install
+cp .env.example .env
+# Ustaw w .env publiczny EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN (pk...).
+npm run ios        # albo npm run android — buduje własny development client
 npm start
 ```
 
-Zeskanuj kod QR z terminala: aparatem (iOS) lub z poziomu Expo Go (Android).
+Otwórz serwer Metro we własnym development buildzie. Na fizycznym telefonie komputer i telefon muszą być w tej samej sieci. Po dodaniu lub aktualizacji natywnej biblioteki przebuduj development client.
 
 Dodatkowe komendy:
 
 ```bash
-npm run android     # otwiera od razu na podłączonym urządzeniu / emulatorze
-npm run web         # podgląd w przeglądarce (bez mapy)
+npm run android     # lokalny development build i uruchomienie na urządzeniu / emulatorze
+npm run web         # przeglądarka, mapa Leaflet + OpenStreetMap
 npm run typecheck   # kontrola typów
 npm run lint
+npm run test:api
+npm run test:maps
 ```
 
 ## Struktura projektu
@@ -34,13 +39,13 @@ src/
 ├── app/                  # ekrany — routing plikowy (expo-router)
 │   ├── (tabs)/           # dolna nawigacja: start, miasta, szukaj
 │   ├── city/[slug].tsx   # trasy w wybranym mieście
-│   └── route/[slug].tsx  # szczegóły trasy: opis, statystyki, mapa, punkty
+│   └── route/[routeId]/index.tsx  # szczegóły trasy: opis, statystyki, mapa, punkty
 ├── api/                  # warstwa danych: REST API lub dane testowe
 ├── components/           # komponenty współdzielone
 │   └── ui/               # prymitywy: Text, Card, Chip, Button, Screen
 ├── theme/                # tokeny designu — kolory, odstępy, typografia
 ├── i18n/                 # tłumaczenia PL / EN
-├── lib/                  # obliczenia geograficzne, formatowanie
+├── lib/                  # walidacja map, nawigacja, formatowanie
 └── types/                # model domenowy (kontrakt z API)
 ```
 
@@ -52,17 +57,35 @@ src/
 
 ## Dane
 
-Domyślnie aplikacja korzysta z danych testowych (`src/api/mock-data.ts`) — trzy miasta i pięć tras z prawdziwymi współrzędnymi. Dystans i czas przejścia są wyliczane z geometrii trasy, tymi samymi wzorami co po stronie serwera.
+Skopiuj `.env.example` do `.env`. `EXPO_PUBLIC_API_MOCK=true` jawnie włącza dane testowe Poznania dla sześciu publicznych operacji. Geometrie i statystyki są przykładowymi danymi, niezweryfikowanymi przez dostawcę tras. Generator wybiera spośród czterech kompletnych, stałych przykładów: Stare Miasto, Plac Wolności i Zamek, rogale i kawa oraz parki. Nie implementuje algorytmu planowania. `maxMinutes: 30` zwraca `422 NO_FEASIBLE_ROUTE`. Przykład kulinarny wymaga co najmniej 95 zł i 105 minut; parki wymagają intensywności medium lub high.
 
-Aby podłączyć backend (`../server`), skopiuj `.env.example` do `.env` i ustaw `EXPO_PUBLIC_API_URL`, np. `http://192.168.0.10:4000/api/v1` (adres komputera w sieci LAN, nie `localhost`). Po zmianie `.env` uruchom `npx expo start -c`, aby wyczyścić pamięć podręczną bundlera. Ekrany korzystają wtedy z prawdziwego API — warstwa `src/api/client.ts` obsługuje oba źródła.
+Aby podłączyć backend zgodny z `docs/api/openapi.yaml`, ustaw `EXPO_PUBLIC_API_MOCK=false` oraz absolutny `EXPO_PUBLIC_API_URL`, np. `http://192.168.0.10:4000/api/v1` (adres komputera w sieci LAN, nie `localhost`). Brak URL nie włącza mocków. Po zmianie `.env` uruchom `npx expo start -c`.
+
+`npm run api:generate` odtwarza `src/api/generated.ts` z OpenAPI. Nie edytuj tego pliku ręcznie. `npm run test:api` sprawdza transport i mocki bez uruchamiania Expo. Aplikacja używa TypeScript 5.9 zgodnego z peer dependency generatora; instalacja `npm install` / `npm ci` nie wymaga `--legacy-peer-deps`. TypeScript jest jawnym wyjątkiem w `expo.install.exclude`, ponieważ Expo rekomenduje 6.0, a `openapi-typescript` 7.13 deklaruje wsparcie 5.x. Weryfikuj ten wyjątek przez typecheck, generowanie typów i testy.
+
+Netlify Deploy Preview używa `client/` jako katalogu bazowego, eksportuje web do `client/dist` i ustawia `EXPO_PUBLIC_API_MOCK=true` w kontekście `deploy-preview`. Nie wymaga URL backendu ani tokenu Mapbox. Pliki `.env` nie są częścią wdrożenia; konfiguracja preview jest zapisana w głównym `netlify.toml`. Zmiany `package.json` i `package-lock.json` z TypeScript 5.9 muszą trafić razem do wdrażanej rewizji — samo ponowienie starego deploya nadal użyje TypeScript 6. Produkcyjne API bez mocków wymaga absolutnego URL; obecne `/api/v1` w ogólnej konfiguracji Netlify nie spełnia walidacji klienta i wymaga osobnego ustawienia przed podłączeniem produkcji.
+
+Zależności Expo aktualizuj razem przez `npx expo install --fix`, a następnie `npx expo-doctor`. Samo `npm install expo@latest` nie aktualizuje pozostałych pakietów SDK. Po zgodnych poprawkach `npm audit fix` pozostają trzy zgłoszenia moderate w łańcuchu Expo → fingerprint → minimatch. Obecna propozycja `npm audit fix --force` cofa Expo do SDK 52 i nie jest zgodną poprawką dla tego projektu.
+
+`src/api/client.ts` zwraca typy transportowe. Przeglądanie tras korzysta bezpośrednio z wygenerowanych typów; `presentation.ts` zachowuje tylko adapter miast. Generator używa bezpośrednio `GenerateRouteRequest` i `GeneratedRoute`: 1–4 kategorie, całkowity budżet 0–100000 PLN na osobę, 30–720 minut i intensywność low/medium/high. „Wygeneruj ponownie” używa ostatnich udanych preferencji i opcjonalnie wyklucza obecne miejsca przez `excludePlaceIds`. Niepowodzenie zachowuje obecną trasę. Preferencje i ostatni wynik są przechowywane lokalnie pod nowymi kluczami v2; stare struktury planera nie są odczytywane. Szczegóły miejsca są niezależne od trasy: `/place/{placeId}` wywołuje `GET /places/{placeId}`. Lista punktów i mapa korzystają z miejsc osadzonych w trasie, bez osobnych zapytań dla każdego punktu. Filtry poza `cityId` działają lokalnie. Brakujące w kontrakcie liczniki miast i daty publikacji nie są wymyślane. Stare sesje cookie, zapisane trasy i ulubione są jawnie niepodłączone w fazie 1. `setAccessToken(token)` ustawia token Bearer wyłącznie w pamięci; pełne logowanie i odświeżanie sesji pozostają poza zakresem.
 
 Podgląd w przeglądarce (`npm run web`) działa na porcie 8081, więc ten adres musi być dodany do `CORS_ORIGINS` w `server/apps/api/.env`.
 
 ## Mapa
 
-Mapy działają przez `react-native-maps`: na iOS Apple Maps (bez klucza), na Androidzie Google Maps.
+Natywne iOS/Android używają `@rnmapbox/maps` 10.3.19 z Mapbox SDK v11 i pluginem Expo w `app.json`. Biblioteka deklaruje React Native 0.79+; aplikacja używa Expo SDK 58 / React Native 0.88.1 z New Architecture. Web pozostaje przy Leaflet i kafelkach OpenStreetMap. [Instrukcja biblioteki](https://rnmapbox.github.io/docs/install) i [development buildy Expo](https://docs.expo.dev/develop/development-builds/introduction/).
 
-W Expo Go mapa działa od razu. Klucz Google Maps API będzie potrzebny dopiero przy budowaniu samodzielnej aplikacji na Androida — należy go wtedy dodać w `app.json` w sekcji `android.config.googleMaps.apiKey`.
+W `.env` ustaw `EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN=pk...`. Potrzebny jest działający publiczny token Mapbox umożliwiający odczyt stylów, fontów i kafelków w aplikacji natywnej. Tokeny ograniczone wyłącznie do domen WWW mogą nie działać na telefonie. Wartość trafia do publicznego bundla JavaScript. Tokenów `sk...` nie umieszczaj w aplikacji ani `app.json`. Wybrany SDK v11 nie wymaga sekretnego tokenu do standardowego pobierania zależności. Web nie potrzebuje tokenu Mapbox.
+
+Obie mapy otrzymują wyłącznie backendowy GeoJSON `LineString` (`[longitude, latitude]`) i osobne uporządkowane znaczniki Places. Dopasowanie kamery uwzględnia całą geometrię, znaczniki oraz nakładki interfejsu. Frontend nie łączy punktów w zastępczą ścieżkę ani nie oblicza dystansu/czasu. Kliknięcie znacznika wybiera punkt, przycisk lokalizacji kadruje trasę, a kliknięcie nazwy punktu otwiera niezależne szczegóły Place.
+
+Brak geometrii lub nieprawidłowe współrzędne pokazują stan niedostępnej mapy. Brak lub odrzucenie tokenu, brak natywnego SDK, błąd inicjalizacji i błąd wczytywania mają osobne komunikaty. Błąd wczytywania udostępnia ponowienie; zmiana tokenu wymaga restartu Metro i ponownego załadowania aplikacji. Szczegóły trasy i Places działają bez mapy. Atrybucja Mapbox pozostaje widoczna; ta funkcja nie wymaga dostępu do lokalizacji urządzenia.
+
+Po zmianie natywnych pluginów: `npx expo prebuild --no-install --platform all`, a następnie `npm run ios` lub `npm run android`. Katalogi `ios/` i `android/` są generowane i ignorowane przez Git. Sam prebuild, eksport JavaScript ani testy jednostkowe nie potwierdzają działania Mapbox na urządzeniu — potrzebny jest uruchomiony development build.
+
+Expo SDK 58 domyślnie generuje cykl życia UIScene wymagany przez Xcode 27 / iOS 27. Nie dodawaj starego `ios.enableSceneSupport` z SDK 57. Po zmianie SDK wykonaj `npx expo prebuild --clean --platform all` i pełny build iOS/Android — samo przeładowanie Metro nie aktualizuje kodu natywnego. Katalogi natywne są generowane; własne zmiany wprowadzaj przez konfigurację Expo lub pluginy. [Instrukcja aktualizacji Expo](https://docs.expo.dev/workflow/upgrading-expo-sdk-walkthrough/).
+
+Weryfikacja SDK 58: prebuild i kompilacja development builda iOS przeszły; aplikacja została zainstalowana, Metro zbudowało bundle iOS, a logi startu nie zawierają asercji UIScene. Renderowanie Mapbox pozostaje niezweryfikowane wizualnie z powodu braku uprawnień do sterowania symulatorem. Android nie został zbudowany ani uruchomiony lokalnie z powodu braku JDK i Android SDK. Nawigacja zakładek, szczegóły trasy, geometria mapy web, wybór znacznika, kadrowanie i szczegóły Place zostały sprawdzone w przeglądarce.
 
 ## Budowanie aplikacji
 
@@ -71,6 +94,10 @@ Do zbudowania plików instalacyjnych służy EAS Build — buduje w chmurze, wi�
 ```bash
 npm install -g eas-cli
 eas login
+eas build --platform android --profile development
+eas build --platform ios --profile development-simulator  # symulator iOS
 eas build --platform android --profile preview   # plik .apk do instalacji
 eas build --platform ios                         # wymaga konta Apple Developer
 ```
+
+Ustaw także `EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN` w środowisku EAS używanym przez dany profil. Nie zapisuj wartości tokenu w `eas.json`. Profil `development` ma włączone API mock; `development-simulator` dziedziczy ten profil. Nie wykonuj builda do Expo Go — wymagany jest własny development client.

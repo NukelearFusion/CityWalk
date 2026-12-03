@@ -3,6 +3,8 @@ import { Pressable, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
+import { CategoryBadges } from '@/components/category-badges';
 import { Page } from '@/components/layout/page';
 import { RouteMap } from '@/components/route-map';
 import { StatsCard, type StatItem } from '@/components/route/stats-card';
@@ -16,7 +18,7 @@ import { stopTone } from '@/lib/itinerary';
 import { stopMeta, stopPrice } from '@/lib/stop-format';
 import { webStyle } from '@/lib/web-style';
 import { layout, useTheme } from '@/theme';
-import type { Itinerary } from '@/types/itinerary';
+import type { Itinerary, ItineraryStop } from '@/types/itinerary';
 
 export interface RouteOverviewProps {
   itinerary: Itinerary;
@@ -24,6 +26,8 @@ export interface RouteOverviewProps {
   eyebrow: string;
   summary?: string;
   description?: string;
+  imageUrl?: string | null;
+  onStopPress?: (stop: ItineraryStop) => void;
   stats: StatItem[];
   /** Round button left of "Start Route" (e.g. regenerate a planned route). */
   secondary?: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void };
@@ -40,6 +44,8 @@ export function RouteOverview({
   eyebrow,
   summary,
   description,
+  imageUrl,
+  onStopPress,
   stats,
   secondary,
   accessory,
@@ -62,6 +68,9 @@ export function RouteOverview({
         {eyebrow}
       </Text>
       <Text variant={isDesktop ? 'displayXL' : 'display'}>{itinerary.title}</Text>
+      {itinerary.categoryIds ? <CategoryBadges categoryIds={itinerary.categoryIds} /> : null}
+      {imageUrl ? <Image source={{ uri: imageUrl }} accessibilityLabel={itinerary.title}
+        contentFit="cover" style={{ height: PREVIEW_HEIGHT, borderRadius: theme.radius.lg }} /> : null}
       {summary ? (
         <Text variant="body" color="textMuted">
           {summary}
@@ -81,6 +90,7 @@ export function RouteOverview({
       >
         <RouteMap
           points={stops}
+          geometry={itinerary.geometry}
           interactive={false}
           style={{ height: isDesktop ? 480 : PREVIEW_HEIGHT }}
         />
@@ -103,7 +113,7 @@ export function RouteOverview({
             meta={stopMeta(stop, itinerary, i18n)}
             price={stopPrice(stop, i18n)}
             tone={stopTone(stop, itinerary)}
-            onPress={() => openStop(stop.position)}
+            onPress={() => onStopPress ? onStopPress(stop) : openStop(stop.position)}
           />
         ))
       )}

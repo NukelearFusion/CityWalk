@@ -1,143 +1,120 @@
 import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
+  createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode,
 } from 'react';
-import { ApiError, fetchPlan } from '@/api/client';
+import { useGenerateRoute } from '@/api/queries';
+import {
+  createRouteGenerator, DEFAULT_GENERATOR_PREFERENCES, generationFailure,
+  regenerationRequest, restoreGeneratorPreferences, validateGenerationRequest,
+  type GenerationFailure, type GenerationSnapshot, type GeneratorPreferences,
+} from '@/lib/generator';
 import { readJson, writeJson } from '@/lib/storage';
-import type { Interest } from '@/types/domain';
-import type { Plan, PlanPreferences, PlanRequest } from '@/types/plan';
+import type { CategoryId, GeneratedRoute, GenerateRouteRequest, WalkingIntensity } from '@/types/api';
 import { useSelectedCity } from './city';
 
-const PREFERENCES_KEY = 'trasa.plan.preferences';
-const PLAN_KEY = 'trasa.plan.current';
-
-type Preferences = Omit<PlanPreferences, 'citySlug'>;
-
-const EMPTY: Preferences = {
-  interests: [],
-  budgetPln: null,
-  budgetMode: 'person',
-  people: 2,
-  maxMinutes: null,
-};
-
-export type PlanFailure = 'not-enough-places' | 'unavailable';
+// Separate from the retired presentation model and group-budget preferences.
+const PREFERENCES_KEY = 'trasa.generator.preferences.v2';
+const PLAN_KEY = 'trasa.generator.current.v2';
 
 interface PlanState {
-  preferences: PlanPreferences;
-  setInterests: (interests: Interest[]) => void;
-  toggleInterest: (interest: Interest) => void;
-  setBudget: (budget: Pick<Preferences, 'budgetPln' | 'budgetMode' | 'people'>) => void;
-  setMaxMinutes: (minutes: number | null) => void;
-  /** Per-person budget the API is asked for. */
-  perPersonBudget: number;
-  /** The last generated route, kept on the device ("My Route"). */
-  plan: Plan | null;
+  preferences: Omit<GenerateRouteRequest, 'excludePlaceIds'>;
+  setCategoryIds: (ids: CategoryId[]) => void;
+  toggleCategory: (id: CategoryId) => void;
+  setBudget: (budgetPln: number) => void;
+  setMaxMinutes: (maxMinutes: number) => void;
+  setWalkingIntensity: (intensity: WalkingIntensity) => void;
+  plan: GeneratedRoute | null;
+  ready: boolean;
   generating: boolean;
-  failure: PlanFailure | null;
-  /** Builds a route from the current preferences; resolves to whether it worked. */
+  failure: GenerationFailure | null;
   generate: () => Promise<boolean>;
-  /** Makes a saved plan the current one (opening it from the Saved tab). */
-  showPlan: (plan: Plan) => void;
+  regenerate: (excludePlaceIds?: string[]) => Promise<boolean>;
+  canRegenerate: boolean;
+  showPlan: (route: GeneratedRoute) => void;
 }
 
 const PlanContext = createContext<PlanState | null>(null);
 
-/** Default when no budget was set: enough for a museum and a meal. */
-const DEFAULT_BUDGET = 150;
-
 export function PlanProvider({ children }: { children: ReactNode }) {
-  const { slug } = useSelectedCity();
-  const [preferences, setPreferences] = useState<Preferences>(EMPTY);
-  const [plan, setPlan] = useState<Plan | null>(null);
-  const [generating, setGenerating] = useState(false);
-  const [failure, setFailure] = useState<PlanFailure | null>(null);
+  const { city } = useSelectedCity();
+  const [preferences, setPreferences] = useState<GeneratorPreferences>(DEFAULT_GENERATOR_PREFERENCES);
+  const [plan, setPlan] = useState<GeneratedRoute | null>(null);
+  const [lastRequest, setLastRequest] = useState<GenerateRouteRequest | null>(null);
+  const [ready, setReady] = useState(false);
+  const [failure, setFailure] = useState<GenerationFailure | null>(null);
+  const { mutateAsync, isPending } = useGenerateRoute();
+  const runGeneration = useMemo(() => createRouteGenerator(mutateAsync), [mutateAsync]);
 
   useEffect(() => {
-    void readJson<Preferences>(PREFERENCES_KEY).then((saved) => {
-      if (saved) setPreferences({ ...EMPTY, ...saved });
+    let active = true;
+    void Promise.all([
+      readJson<unknown>(PREFERENCES_KEY), readJson<GenerationSnapshot>(PLAN_KEY),
+    ]).then(([savedPreferences, saved]) => {
+      if (!active) return;
+      setPreferences(restoreGeneratorPreferences(savedPreferences));
+      if (saved?.route?.geometry?.type === 'LineString' && Array.isArray(saved.route.stops) &&
+        validateGenerationRequest(saved.request).length === 0) {
+        setPlan(saved.route);
+        setLastRequest(saved.request);
+      }
+      setReady(true);
     });
-    void readJson<Plan>(PLAN_KEY).then((saved) => {
-      if (saved) setPlan(saved);
-    });
+    return () => { active = false; };
   }, []);
 
-  const update = useCallback((patch: Partial<Preferences>) => {
+  const update = useCallback((patch: Partial<GeneratorPreferences>) => {
+    if (!ready || isPending) return;
     setPreferences((current) => {
       const next = { ...current, ...patch };
       void writeJson(PREFERENCES_KEY, next);
       return next;
     });
     setFailure(null);
-  }, []);
+  }, [ready, isPending]);
 
-  const perPersonBudget = useMemo(() => {
-    const amount = preferences.budgetPln ?? DEFAULT_BUDGET;
-    return preferences.budgetMode === 'group'
-      ? Math.floor(amount / Math.max(1, preferences.people))
-      : amount;
-  }, [preferences.budgetPln, preferences.budgetMode, preferences.people]);
-
-  const generate = useCallback(async () => {
-    const request: PlanRequest = {
-      city: slug,
-      // An empty selection reads as "surprise me".
-      interests: preferences.interests.length > 0 ? preferences.interests : ['MIXED'],
-      budgetPln: perPersonBudget,
-      people: preferences.budgetMode === 'group' ? preferences.people : 1,
-      ...(preferences.maxMinutes ? { maxMinutes: preferences.maxMinutes } : {}),
-    };
-
-    setGenerating(true);
+  const submit = useCallback(async (request: GenerateRouteRequest) => {
+    if (!ready) return false;
     setFailure(null);
     try {
-      const result = await fetchPlan(request);
-      setPlan(result);
+      const result = await runGeneration(request);
+      if (!result) return false;
+      setPlan(result.route);
+      setLastRequest(result.request);
       void writeJson(PLAN_KEY, result);
       return true;
     } catch (error) {
-      setFailure(
-        error instanceof ApiError && error.code === 'NOT_ENOUGH_PLACES'
-          ? 'not-enough-places'
-          : 'unavailable',
-      );
+      setFailure(generationFailure(error));
       return false;
-    } finally {
-      setGenerating(false);
     }
-  }, [slug, preferences, perPersonBudget]);
+  }, [ready, runGeneration]);
 
-  const value = useMemo<PlanState>(
-    () => ({
-      preferences: { ...preferences, citySlug: slug },
-      setInterests: (interests) => update({ interests }),
-      toggleInterest: (interest) =>
-        update({
-          interests: preferences.interests.includes(interest)
-            ? preferences.interests.filter((item) => item !== interest)
-            : [...preferences.interests, interest],
-        }),
-      setBudget: (budget) => update(budget),
+  const request: Omit<GenerateRouteRequest, 'excludePlaceIds'> = { ...preferences, cityId: city?.id ?? '' };
+  const generate = () => submit(request);
+  const regenerate = async (excludePlaceIds: string[] = []) => {
+    if (!lastRequest || !plan) return false;
+    // Use the successful route's request even if the wizard or selected city changed.
+    return submit(regenerationRequest(lastRequest, excludePlaceIds));
+  };
+
+  return (
+    <PlanContext.Provider value={{
+      preferences: request,
+      setCategoryIds: (categoryIds) => update({ categoryIds }),
+      toggleCategory: (id) => update({ categoryIds: preferences.categoryIds.includes(id)
+        ? preferences.categoryIds.filter((item) => item !== id) : [...preferences.categoryIds, id] }),
+      setBudget: (budgetPln) => update({ budgetPln }),
       setMaxMinutes: (maxMinutes) => update({ maxMinutes }),
-      perPersonBudget,
-      plan,
-      generating,
-      failure,
-      generate,
-      showPlan: (next) => {
-        setPlan(next);
-        void writeJson(PLAN_KEY, next);
+      setWalkingIntensity: (walkingIntensity) => update({ walkingIntensity }),
+      plan, ready, generating: isPending, failure, generate, regenerate, canRegenerate: !!lastRequest,
+      showPlan: (route) => {
+        setPlan(route);
+        setLastRequest(null);
+        setFailure(null);
+        void writeJson(PLAN_KEY, null);
       },
-    }),
-    [preferences, slug, update, perPersonBudget, plan, generating, failure, generate],
+    }}>
+      {children}
+    </PlanContext.Provider>
   );
-
-  return <PlanContext.Provider value={value}>{children}</PlanContext.Provider>;
 }
 
 export function usePlan(): PlanState {

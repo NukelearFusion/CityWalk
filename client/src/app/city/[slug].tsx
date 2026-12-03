@@ -6,7 +6,7 @@ import { RouteRow } from '@/components/route-row';
 import { SectionHeader } from '@/components/ui/section-header';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state-view';
 import { Text } from '@/components/ui/text';
-import { useCity, useRoutes } from '@/api/queries';
+import { useCity, useCuratedRoutes } from '@/api/queries';
 import { useLayout } from '@/hooks/use-layout';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme';
@@ -20,9 +20,9 @@ export default function CityScreen() {
   const citySlug = slug ?? '';
 
   const city = useCity(citySlug);
-  const routes = useRoutes({ city: citySlug });
+  const routes = useCuratedRoutes({ cityId: city.data?.id }, !!city.data);
 
-  if (city.isPending || routes.isPending) {
+  if (city.isPending || (!!city.data && routes.isPending)) {
     return (
       <Page>
         <LoadingState />
@@ -56,7 +56,7 @@ export default function CityScreen() {
       <View style={{ gap: theme.spacing['2xl'] }}>
         <View style={{ gap: theme.spacing.sm, maxWidth: 720 }}>
           <Text variant="eyebrow" color="eyebrow">
-            {city.data.country} · {plural(t.cities.routeCount, city.data.routeCount)}
+            {city.data.country}{city.data.routeCount === undefined ? '' : ` · ${plural(t.cities.routeCount, city.data.routeCount)}`}
           </Text>
           <Text variant={isDesktop ? 'displayXL' : 'display'}>{city.data.name}</Text>
           {city.data.description ? (

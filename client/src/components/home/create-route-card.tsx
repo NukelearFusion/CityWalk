@@ -18,6 +18,7 @@ export interface CreateRouteCardProps {
   steps: PlanStep[];
   onGenerate: () => void;
   busy?: boolean;
+  disabled?: boolean;
   /** Why the last attempt failed, shown above the button. */
   error?: string;
 }
@@ -25,10 +26,10 @@ export interface CreateRouteCardProps {
 const DOT = 28;
 
 /**
- * The green planner card from the mockup: four numbered steps joined by a line,
+ * The green planner card from the mockup: numbered steps joined by a line,
  * ending in the result marker and the terracotta Generate button.
  */
-export function CreateRouteCard({ steps, onGenerate, busy = false, error }: CreateRouteCardProps) {
+export function CreateRouteCard({ steps, onGenerate, busy = false, disabled = false, error }: CreateRouteCardProps) {
   const theme = useTheme();
   const { t } = useI18n();
 
@@ -65,6 +66,7 @@ export function CreateRouteCard({ steps, onGenerate, busy = false, error }: Crea
           <Pressable
             key={step.label}
             onPress={step.onPress}
+            disabled={busy || disabled}
             accessibilityRole="button"
             accessibilityLabel={`${step.label}: ${step.value}`}
             style={(state) => ({
@@ -141,7 +143,7 @@ export function CreateRouteCard({ steps, onGenerate, busy = false, error }: Crea
         variant="cta"
         size="lg"
         onPress={onGenerate}
-        disabled={busy}
+        disabled={busy || disabled}
       />
     </View>
   );

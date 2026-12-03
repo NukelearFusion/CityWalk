@@ -1,49 +1,52 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import type { City, RouteDetail, RouteQuery, RouteSummary } from '@/types/domain';
-import { fetchCities, fetchCity, fetchFeaturedRoutes, fetchRoute, fetchRoutes } from './client';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import {
+  ApiError, fetchCategories, fetchCities, fetchPlace, fetchRoute, fetchRoutes, generateRoute,
+  type RoutesQuery,
+} from './client';
+import { cityId, displayCity } from './presentation';
 
-/**
- * Query keys are centralised so that cache invalidation after an admin edit
- * cannot miss a screen by using a slightly different key shape.
- */
 export const queryKeys = {
-  cities: () => ['cities'] as const,
-  city: (slug: string) => ['cities', slug] as const,
-  routes: (query: RouteQuery) => ['routes', query] as const,
-  route: (slug: string) => ['routes', 'detail', slug] as const,
-  featuredRoutes: () => ['routes', 'featured'] as const,
-} as const;
+  cities: () => ['api', 'cities'] as const,
+  categories: () => ['api', 'categories'] as const,
+  routes: (query: RoutesQuery = {}) => ['api', 'routes', 'list', query] as const,
+  route: (id: string) => ['api', 'routes', 'detail', id] as const,
+  place: (id: string) => ['api', 'places', id] as const,
+};
 
-export function useCities(): UseQueryResult<City[]> {
-  return useQuery({ queryKey: queryKeys.cities(), queryFn: fetchCities });
+export function useCities() {
+  return useQuery({ queryKey: queryKeys.cities(), queryFn: fetchCities, select: (cities) => cities.map(displayCity) });
 }
 
-export function useCity(slug: string): UseQueryResult<City> {
+export function useCategories() {
+  return useQuery({ queryKey: queryKeys.categories(), queryFn: fetchCategories, staleTime: 60 * 60_000 });
+}
+
+export function useCuratedRoutes(query: RoutesQuery = {}, enabled = true) {
+  return useQuery({ queryKey: queryKeys.routes(query), queryFn: () => fetchRoutes(query), enabled });
+}
+
+export function useRouteDetails(routeId: string) {
+  return useQuery({ queryKey: queryKeys.route(routeId), queryFn: () => fetchRoute(routeId), enabled: !!routeId });
+}
+
+export function usePlaceDetails(placeId: string) {
+  return useQuery({ queryKey: queryKeys.place(placeId), queryFn: () => fetchPlace(placeId), enabled: !!placeId });
+}
+
+export function useGenerateRoute() {
+  // Generation is ephemeral: it neither persists a route nor changes any GET resource.
+  // Keep the result in mutation state; no list invalidation or permanent route key.
+  return useMutation({ mutationFn: generateRoute, retry: false });
+}
+
+// Compatibility hooks for the existing presentation model and URL parameters.
+export function useCity(key: string) {
   return useQuery({
-    queryKey: queryKeys.city(slug),
-    queryFn: () => fetchCity(slug),
-    enabled: slug.length > 0,
+    queryKey: queryKeys.cities(), queryFn: fetchCities, enabled: !!key,
+    select: (cities) => {
+      const city = cities.find((item) => item.id === cityId(key));
+      if (!city) throw new ApiError(404, 'City not found.', 'NOT_FOUND');
+      return displayCity(city);
+    },
   });
-}
-
-export function useRoutes(query: RouteQuery = {}): UseQueryResult<RouteSummary[]> {
-  return useQuery({
-    queryKey: queryKeys.routes(query),
-    queryFn: () => fetchRoutes(query),
-    // Keeps the previous results on screen while a new filter combination loads,
-    // which prevents the list from flashing empty on every keystroke.
-    placeholderData: (previous) => previous,
-  });
-}
-
-export function useRoute(slug: string): UseQueryResult<RouteDetail> {
-  return useQuery({
-    queryKey: queryKeys.route(slug),
-    queryFn: () => fetchRoute(slug),
-    enabled: slug.length > 0,
-  });
-}
-
-export function useFeaturedRoutes(): UseQueryResult<RouteSummary[]> {
-  return useQuery({ queryKey: queryKeys.featuredRoutes(), queryFn: () => fetchFeaturedRoutes() });
 }

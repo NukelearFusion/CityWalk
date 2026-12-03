@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { CityCard } from '@/components/city-card';
+import { CityPicker } from '@/components/city-picker';
 import { FilterGroup, type FilterOption } from '@/components/filter-group';
 import { Grid } from '@/components/layout/grid';
 import { Page } from '@/components/layout/page';
@@ -9,12 +10,14 @@ import { SearchField } from '@/components/search-field';
 import { SectionHeader } from '@/components/ui/section-header';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state-view';
 import { Text } from '@/components/ui/text';
-import { useCities, useRoutes } from '@/api/queries';
+import { useCategories, useCities, useCuratedRoutes } from '@/api/queries';
+import { useSelectedCity } from '@/context/city';
+import { filterCuratedRoutes } from '@/lib/browse';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useLayout } from '@/hooks/use-layout';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme';
-import { ROUTE_CATEGORIES, type RouteCategory, type RouteQuery } from '@/types/domain';
+import type { CategoryId } from '@/types/api';
 
 /** `undefined` means "no upper bound" for the numeric filters. */
 type Bound = number | undefined;
@@ -32,32 +35,23 @@ export default function ExploreScreen() {
   const { isWide, isDesktop, gutter } = useLayout();
 
   const [term, setTerm] = useState('');
-  const [category, setCategory] = useState<RouteCategory | undefined>(undefined);
+  const [category, setCategory] = useState<CategoryId | undefined>(undefined);
   const [maxDuration, setMaxDuration] = useState<Bound>(undefined);
   const [maxDistance, setMaxDistance] = useState<Bound>(undefined);
 
   const debouncedTerm = useDebouncedValue(term);
 
-  const query = useMemo<RouteQuery>(
-    () => ({
-      q: debouncedTerm.trim() || undefined,
-      category,
-      maxDurationMinutes: maxDuration,
-      maxDistanceKm: maxDistance,
-      sort: 'newest',
-    }),
-    [debouncedTerm, category, maxDuration, maxDistance],
-  );
-
   const cities = useCities();
-  const routes = useRoutes(query);
+  const { city } = useSelectedCity();
+  const categories = useCategories();
+  const routes = useCuratedRoutes({ cityId: city?.id }, !!city);
 
-  const categoryOptions = useMemo<FilterOption<RouteCategory | undefined>[]>(
+  const categoryOptions = useMemo<FilterOption<CategoryId | undefined>[]>(
     () => [
       { value: undefined, label: t.search.anyCategory },
-      ...ROUTE_CATEGORIES.map((value) => ({ value, label: t.categories[value] })),
+      ...(categories.data ?? []).map(({ id }) => ({ value: id, label: t.apiCategories[id] })),
     ],
-    [t],
+    [t, categories.data],
   );
 
   const boundOptions = (bounds: Bound[], anyLabel: string, unit: string) =>
@@ -68,7 +62,10 @@ export default function ExploreScreen() {
     }));
 
   const bleed = isWide ? 0 : gutter;
-  const results = routes.data ?? [];
+  const results = filterCuratedRoutes(routes.data ?? [], {
+    term: debouncedTerm, categoryId: category,
+    maxMinutes: maxDuration, maxDistanceMeters: maxDistance === undefined ? undefined : maxDistance * 1000,
+  });
 
   return (
     <Page edgeTop>
@@ -91,6 +88,8 @@ export default function ExploreScreen() {
               retryLabel={t.common.retry}
               onRetry={() => void cities.refetch()}
             />
+          ) : cities.data.length === 0 ? (
+            <EmptyState icon="location-outline" title={t.cities.emptyTitle} body={t.cities.emptyBody} />
           ) : (
             <Grid columns={isDesktop ? 4 : isWide ? 2 : 1} gap={theme.spacing.md}>
               {(cities.data ?? []).map((city) => (
@@ -102,6 +101,7 @@ export default function ExploreScreen() {
 
         <View style={{ gap: theme.spacing.lg }}>
           <SectionHeader title={t.explore.routesTitle} />
+          <CityPicker />
           <View style={{ maxWidth: isWide ? 560 : undefined }}>
             <SearchField
               value={term}
@@ -111,13 +111,16 @@ export default function ExploreScreen() {
             />
           </View>
 
-          <FilterGroup
+          {categories.error ? (
+            <ErrorState title={t.common.errorTitle} body={t.common.errorBody}
+              retryLabel={t.common.retry} onRetry={() => void categories.refetch()} />
+          ) : categories.isPending ? <LoadingState /> : <FilterGroup
             title={t.search.category}
             bleed={bleed}
             options={categoryOptions}
             value={category}
             onChange={setCategory}
-          />
+          />}
           <FilterGroup
             title={t.search.duration}
             bleed={bleed}
@@ -133,14 +136,14 @@ export default function ExploreScreen() {
             onChange={setMaxDistance}
           />
 
-          {routes.isPending ? (
+          {cities.isPending || (!!city && routes.isPending) ? (
             <LoadingState />
-          ) : routes.error ? (
+          ) : cities.error || routes.error ? (
             <ErrorState
               title={t.common.errorTitle}
               body={t.common.errorBody}
               retryLabel={t.common.retry}
-              onRetry={() => void routes.refetch()}
+              onRetry={() => { void cities.refetch(); if (city) void routes.refetch(); }}
             />
           ) : results.length === 0 ? (
             <EmptyState

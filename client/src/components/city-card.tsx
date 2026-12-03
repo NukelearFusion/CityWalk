@@ -20,7 +20,7 @@ export function CityCard({ city }: CityCardProps) {
 
   return (
     <Card
-      onPress={() => router.push(`/city/${city.slug}`)}
+      onPress={() => router.push(`/city/${city.id}`)}
       accessibilityLabel={city.name}
       style={{
         flexDirection: 'row',
@@ -40,7 +40,7 @@ export function CityCard({ city }: CityCardProps) {
           {city.name}
         </Text>
         <Text variant="caption" color="textMuted" numberOfLines={1}>
-          {city.country} · {plural(t.cities.routeCount, city.routeCount)}
+          {city.country}{city.routeCount === undefined ? '' : ` · ${plural(t.cities.routeCount, city.routeCount)}`}
         </Text>
       </View>
 

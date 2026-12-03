@@ -2,27 +2,28 @@ import type { ReactNode } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { Page } from '@/components/layout/page';
 import { ErrorState, LoadingState } from '@/components/ui/state-view';
-import { useRoute } from '@/api/queries';
+import { useRouteDetails } from '@/api/queries';
+import { ApiError } from '@/api/client';
 import { useI18n } from '@/i18n';
 import { itineraryFromRoute } from '@/lib/itinerary';
-import type { RouteDetail } from '@/types/domain';
+import type { CuratedRoute } from '@/types/api';
 import type { Itinerary } from '@/types/itinerary';
 
 /**
- * Loads the ready-made route named by the `slug` segment and renders its
+ * Loads the ready-made route by stable ID and renders its
  * screen once it is there; loading and failure look the same on every
  * route sub-screen.
  */
 export function ReadyRouteGate({
   children,
 }: {
-  children: (route: RouteDetail, itinerary: Itinerary) => ReactNode;
+  children: (route: CuratedRoute, itinerary: Itinerary) => ReactNode;
 }) {
   const { t } = useI18n();
-  const { slug } = useLocalSearchParams<{ slug: string }>();
-  const { data, isPending, error, refetch } = useRoute(slug ?? '');
+  const { routeId } = useLocalSearchParams<{ routeId: string }>();
+  const { data, isPending, error, refetch } = useRouteDetails(routeId ?? '');
 
-  if (isPending) {
+  if (routeId && isPending) {
     return (
       <Page edgeTop>
         <LoadingState />
@@ -30,8 +31,8 @@ export function ReadyRouteGate({
     );
   }
 
-  if (error) {
-    const missing = error.name === 'NotFoundError';
+  if (!routeId || error || !data) {
+    const missing = !routeId || (error instanceof ApiError && error.status === 404);
     return (
       <Page edgeTop>
         <ErrorState

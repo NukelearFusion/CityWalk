@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { WizardLayout } from '@/components/plan/wizard-layout';
 import { Card } from '@/components/ui/card';
-import { LoadingState } from '@/components/ui/state-view';
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state-view';
 import { Text } from '@/components/ui/text';
 import { Tile } from '@/components/ui/tile';
 import { useCities } from '@/api/queries';
@@ -17,7 +17,7 @@ export default function PlanCityStep() {
   const theme = useTheme();
   const { t, plural } = useI18n();
   const router = useRouter();
-  const { slug, setSlug } = useSelectedCity();
+  const { city: selectedCity, setSlug } = useSelectedCity();
   const cities = useCities();
 
   return (
@@ -25,14 +25,20 @@ export default function PlanCityStep() {
       step={1}
       title={t.plan.cityTitle}
       subtitle={t.plan.citySubtitle}
-      action={{ label: t.plan.continue, onPress: () => router.push('/plan/interests') }}
+      action={{ label: t.plan.continue, onPress: () => router.push('/plan/interests'),
+        disabled: !selectedCity || cities.isPending || cities.isError }}
     >
       {cities.isPending ? (
         <LoadingState />
+      ) : cities.error ? (
+        <ErrorState title={t.common.errorTitle} body={t.common.errorBody}
+          retryLabel={t.common.retry} onRetry={() => void cities.refetch()} />
+      ) : cities.data.length === 0 ? (
+        <EmptyState icon="location-outline" title={t.cities.emptyTitle} body={t.cities.emptyBody} />
       ) : (
         <View style={{ gap: theme.spacing.md }}>
           {(cities.data ?? []).map((city) => {
-            const selected = city.slug === slug;
+            const selected = city.id === selectedCity?.id;
             return (
               <Card
                 key={city.id}
@@ -54,7 +60,7 @@ export default function PlanCityStep() {
                 <View style={{ flex: 1 }}>
                   <Text variant="heading">{city.name}</Text>
                   <Text variant="caption" color="textMuted">
-                    {plural(t.cities.routeCount, city.routeCount)}
+                    {city.routeCount === undefined ? '' : plural(t.cities.routeCount, city.routeCount)}
                   </Text>
                 </View>
                 {selected ? (
