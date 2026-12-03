@@ -1,110 +1,124 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { Platform, View } from 'react-native';
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
+import type { Camera } from '@rnmapbox/maps';
 import { StopNumber } from '@/components/route/stop-number';
-import { regionForPoints } from '@/lib/geo';
+import { MapStatus } from '@/components/map/map-status';
+import { mapboxTokenStatus, mapLoadingFailure, prepareRouteMap, type PreparedRouteMap, type MapStatus as Status } from '@/lib/map';
 import { useTheme } from '@/theme';
-import { MUTED_MAP_STYLE } from './map/google-style';
 import type { RouteMapProps } from './map/types';
 
 export type { MapPoint, RouteMapProps } from './map/types';
-
+type MapboxSDK = typeof import('@rnmapbox/maps').default;
+type ReadyMap = Extract<PreparedRouteMap, { status: 'ready' }>;
 const EDGE = 48;
+const PUBLIC_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN?.trim();
 
-/**
- * Route on an interactive native map (spec 4.1.6, 4.1.8 – 4.1.10): a dotted
- * green path through numbered terracotta stops.
- *
- * Android uses Google Maps with a muted style that matches the app's paper
- * tones; iOS keeps Apple Maps, which needs no API key.
- */
-export function RouteMap({
-  points,
-  geometry,
-  style,
-  interactive = true,
-  focusedId = null,
-  onSelect,
-  inset,
-  fitKey = 0,
-}: RouteMapProps) {
-  const theme = useTheme();
-  const mapRef = useRef<MapView>(null);
-
-  const region = useMemo(() => regionForPoints(points), [points]);
-  const path = useMemo(
-    () => geometry?.coordinates.map(([longitude, latitude]) => ({ latitude, longitude })) ?? [],
-    [geometry],
+export function RouteMap(props: RouteMapProps) {
+  const data = useMemo(() => prepareRouteMap(props.points, props.geometry), [props.points, props.geometry]);
+  const [attempt, setAttempt] = useState(0);
+  const tokenStatus = mapboxTokenStatus(PUBLIC_TOKEN);
+  return (
+    <View style={[{ overflow: 'hidden' }, props.style]}>
+      {data.status !== 'ready' ? <MapStatus status={data.status} />
+        : Constants.executionEnvironment === ExecutionEnvironment.StoreClient ? <MapStatus status="sdk-unavailable" />
+        : tokenStatus ? <MapStatus status={tokenStatus} />
+          : <NativeMap key={attempt} {...props} data={data} onRetry={() => setAttempt((value) => value + 1)} />}
+    </View>
   );
+}
 
-  const padding = useMemo(
-    () => ({
-      top: EDGE + (inset?.top ?? 0),
-      right: EDGE + (inset?.right ?? 0),
-      bottom: EDGE + (inset?.bottom ?? 0),
-      left: EDGE + (inset?.left ?? 0),
-    }),
-    [inset?.top, inset?.right, inset?.bottom, inset?.left],
-  );
-
-  // Whole route on first layout and whenever "recenter" is pressed.
+/** Load native bindings only in a development/release build; Expo Go stays usable. */
+function NativeMap(props: RouteMapProps & { data: ReadyMap; onRetry: () => void }) {
+  const [sdk, setSDK] = useState<MapboxSDK | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [failure, setFailure] = useState<Status | null>(null);
   useEffect(() => {
-    const bounds = path.length > 0 ? path : points;
-    if (bounds.length === 0) return;
-    const timer = setTimeout(() => {
-      mapRef.current?.fitToCoordinates(bounds, { edgePadding: padding, animated: fitKey > 0 });
-    }, 250);
+    let active = true;
+    void import('@rnmapbox/maps').then(async ({ default: mapbox }) => {
+      await mapbox.setAccessToken(PUBLIC_TOKEN!);
+      if (active) setSDK(mapbox);
+    }).catch(() => { if (active) setFailure('sdk-unavailable'); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (loaded || failure) return;
+    const timer = setTimeout(() => setFailure('load-error'), 20_000);
     return () => clearTimeout(timer);
-  }, [fitKey, path, points, padding]);
+  }, [loaded, failure]);
+
+  if (failure) return <MapStatus status={failure} onRetry={props.onRetry} />;
+  return (
+    <View style={{ flex: 1 }}>
+      {sdk ? (
+        <MapBoundary onFailure={() => setFailure('sdk-unavailable')}>
+          <MapboxCanvas {...props} sdk={sdk} onReady={() => setLoaded(true)}
+            onFailure={(error) => setFailure(mapLoadingFailure(error))} />
+        </MapBoundary>
+      ) : null}
+      {!loaded ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><MapStatus status="loading" /></View> : null}
+    </View>
+  );
+}
+
+function MapboxCanvas({
+  sdk, data, interactive = true, focusedId = null, onSelect, inset, fitKey = 0, onReady, onFailure,
+}: RouteMapProps & { sdk: MapboxSDK; data: ReadyMap; onReady: () => void; onFailure: (error: unknown) => void }) {
+  const theme = useTheme();
+  const camera = useRef<Camera>(null);
+  const [styleReady, setStyleReady] = useState(false);
+  const padding = useMemo(() => ({
+    paddingTop: EDGE + (inset?.top ?? 0), paddingRight: EDGE + (inset?.right ?? 0),
+    paddingBottom: EDGE + (inset?.bottom ?? 0), paddingLeft: EDGE + (inset?.left ?? 0),
+  }), [inset?.top, inset?.right, inset?.bottom, inset?.left]);
 
   useEffect(() => {
-    const target = points.find((point) => point.id === focusedId);
-    if (!target) return;
-    mapRef.current?.animateCamera(
-      { center: { latitude: target.latitude, longitude: target.longitude }, zoom: 16 },
-      { duration: theme.motion.slow },
-    );
-  }, [focusedId, points, theme.motion.slow]);
-
-  if (!region) {
-    return <View style={[{ backgroundColor: theme.colors.surfaceMuted }, style]} />;
-  }
+    if (!styleReady) return;
+    camera.current?.fitBounds(data.bounds.ne, data.bounds.sw,
+      [padding.paddingTop, padding.paddingRight, padding.paddingBottom, padding.paddingLeft],
+      fitKey > 0 ? theme.motion.slow : 0);
+  }, [styleReady, data.bounds, padding, fitKey, theme.motion.slow]);
+  useEffect(() => {
+    const point = data.points.find((item) => item.id === focusedId);
+    if (!styleReady || !point) return;
+    camera.current?.setCamera({ centerCoordinate: [point.longitude, point.latitude], zoomLevel: 16,
+      padding, animationDuration: theme.motion.slow, animationMode: 'easeTo' });
+  }, [styleReady, focusedId, data.points, padding, theme.motion.slow]);
 
   return (
-    <MapView
-      ref={mapRef}
-      style={style}
-      provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
-      customMapStyle={MUTED_MAP_STYLE}
-      initialRegion={region}
-      scrollEnabled={interactive}
-      zoomEnabled={interactive}
-      rotateEnabled={false}
-      pitchEnabled={false}
-      toolbarEnabled={false}
-      showsPointsOfInterests={false}
-      mapPadding={inset ? { top: 0, right: 0, bottom: inset.bottom ?? 0, left: 0 } : undefined}
-    >
-      <Polyline
-        coordinates={path}
-        strokeColor={theme.colors.accent}
-        strokeWidth={5}
-        lineCap="round"
-        lineJoin="round"
-        lineDashPattern={[1, 10]}
-      />
-
-      {points.map((point) => (
-        <Marker
-          key={point.id}
-          coordinate={{ latitude: point.latitude, longitude: point.longitude }}
-          anchor={{ x: 0.5, y: 0.5 }}
-          onPress={() => onSelect?.(point)}
-          accessibilityLabel={`${point.position}. ${point.name}`}
-        >
-          <StopNumber position={point.position} size={point.id === focusedId ? 40 : 32} ringed />
-        </Marker>
-      ))}
-    </MapView>
+    <View style={{ flex: 1 }} pointerEvents={interactive ? 'auto' : 'none'}>
+      <sdk.MapView
+        style={StyleSheet.absoluteFill} styleURL={sdk.StyleURL.Light}
+        scrollEnabled={interactive} zoomEnabled={interactive} rotateEnabled={false} pitchEnabled={false}
+        scaleBarEnabled={false} attributionEnabled logoEnabled
+        logoPosition={{ top: padding.paddingTop, left: 8 }}
+        attributionPosition={{ top: padding.paddingTop, left: 96 }}
+        onDidFinishLoadingStyle={() => setStyleReady(true)}
+        onDidFinishLoadingMap={onReady} onMapLoadingError={onFailure}
+      >
+        <sdk.Camera ref={camera} defaultSettings={{ bounds: data.bounds, padding }} maxZoomLevel={18} />
+        <sdk.ShapeSource id="walking-route" shape={{ type: 'Feature', properties: {}, geometry: data.geometry }}>
+          <sdk.LineLayer id="walking-route-line" style={{ lineColor: theme.colors.accent,
+            lineWidth: 5, lineCap: 'round', lineJoin: 'round', lineDasharray: [1, 2] }} />
+        </sdk.ShapeSource>
+        {data.points.map((point) => (
+          <sdk.MarkerView key={point.id} coordinate={[point.longitude, point.latitude]}
+            allowOverlap anchor={{ x: 0.5, y: 0.5 }} isSelected={point.id === focusedId}>
+            <Pressable onPress={() => onSelect?.(point)} disabled={!interactive || !onSelect}
+              accessibilityRole="button" accessibilityLabel={`${point.position}. ${point.name}`} hitSlop={8}>
+              <StopNumber position={point.position} size={point.id === focusedId ? 40 : 32} ringed />
+            </Pressable>
+          </sdk.MarkerView>
+        ))}
+      </sdk.MapView>
+    </View>
   );
+}
+
+/** A missing/mismatched native view must not take down the route viewer. */
+class MapBoundary extends Component<{ children: ReactNode; onFailure: () => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onFailure(); }
+  render() { return this.state.failed ? null : this.props.children; }
 }

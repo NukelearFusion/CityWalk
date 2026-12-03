@@ -1,5 +1,5 @@
 import type { StyleProp, ViewStyle } from 'react-native';
-import type { CuratedRoute } from '@/types/api';
+import type { CuratedRoute } from '../../types/api';
 
 export interface MapPoint {
   id: string;

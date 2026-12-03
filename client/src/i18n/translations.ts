@@ -21,6 +21,15 @@ interface InterestCopy {
 }
 
 const en = {
+  map: {
+    loading: 'Loading map…',
+    'missing-geometry': 'The route map is not available yet.',
+    'invalid-coordinates': 'The route contains invalid map coordinates.',
+    'missing-token': 'The map is not configured. Route and Place details are still available.',
+    'invalid-token': 'Map access is unavailable. Route and Place details are still available.',
+    'sdk-unavailable': 'This app build cannot display the map. Install an updated development build.',
+    'load-error': 'The map could not load. Check your connection and try again.',
+  },
   apiCategories: {
     sightseeing: 'Sightseeing', food: 'Food', entertainment: 'Entertainment', nature: 'Nature',
   } satisfies Record<CategoryId, string>,
@@ -285,6 +294,15 @@ const en = {
 export type Translations = typeof en;
 
 const pl: Translations = {
+  map: {
+    loading: 'Ładowanie mapy…',
+    'missing-geometry': 'Mapa tej trasy nie jest jeszcze dostępna.',
+    'invalid-coordinates': 'Trasa zawiera nieprawidłowe współrzędne mapy.',
+    'missing-token': 'Mapa nie jest skonfigurowana. Szczegóły trasy i miejsc są nadal dostępne.',
+    'invalid-token': 'Dostęp do mapy jest niedostępny. Szczegóły trasy i miejsc są nadal dostępne.',
+    'sdk-unavailable': 'Ta wersja aplikacji nie obsługuje mapy. Zainstaluj aktualny development build.',
+    'load-error': 'Nie udało się wczytać mapy. Sprawdź połączenie i spróbuj ponownie.',
+  },
   apiCategories: {
     sightseeing: 'Zwiedzanie', food: 'Jedzenie', entertainment: 'Rozrywka', nature: 'Przyroda',
   },

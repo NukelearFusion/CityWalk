@@ -12,7 +12,7 @@ import { NAV_ITEMS } from './nav-items';
  * Bottom navigation from the mockup. On wide web screens the site header takes
  * over navigation, so the bar renders nothing there.
  */
-export function TabBar({ state, navigation }: BottomTabBarProps) {
+export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const theme = useTheme();
   const { t } = useI18n();
   const { isWide } = useLayout();
@@ -46,12 +46,12 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
             accessibilityState={{ selected: focused }}
             accessibilityLabel={item.label(t)}
             onPress={() => {
-              const event = navigation.emit({
+              const event = emitter.emit({
                 type: 'tabPress',
                 target: route.key,
                 canPreventDefault: true,
               });
-              if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
+              if (!focused && !event.defaultPrevented) navigateToTab(route.key);
             }}
             style={{ flex: 1, alignItems: 'center', gap: 2, paddingVertical: theme.spacing.xs }}
           >

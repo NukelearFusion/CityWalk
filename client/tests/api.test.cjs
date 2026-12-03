@@ -10,7 +10,7 @@ const path = require('node:path');
 const build = mkdtempSync(path.join(tmpdir(), 'trasa-api-test-'));
 after(() => rmSync(build, { recursive: true, force: true }));
 execFileSync(process.execPath, [
-  require.resolve('typescript/bin/tsc'), '--ignoreConfig', '--target', 'ES2022',
+  require.resolve('typescript/bin/tsc'), '--target', 'ES2022',
   '--module', 'Node16', '--moduleResolution', 'node16', '--strict', '--skipLibCheck',
   '--types', 'node', '--rootDir', 'src', '--outDir', build,
   'src/api/client.ts', 'src/api/presentation.ts', 'src/api/legacy.ts', 'src/lib/browse.ts', 'src/lib/generator.ts',

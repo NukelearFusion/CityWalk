@@ -12,6 +12,7 @@ import { useI18n } from '@/i18n';
 import { formatHours } from '@/lib/format';
 import { isHovered } from '@/lib/interaction';
 import { walkingDirectionsUrl } from '@/lib/maps-link';
+import { placeHref } from '@/lib/browse';
 import { stopPrice } from '@/lib/stop-format';
 import { layout, useTheme } from '@/theme';
 import type { Itinerary } from '@/types/itinerary';
@@ -114,7 +115,7 @@ export function MapScreen({
       </Text>
 
       <Pressable
-        onPress={() => router.push(`${itinerary.backHref}/stop/${current.position}` as Href)}
+        onPress={() => router.push(placeHref(current.id))}
         accessibilityRole="link"
         accessibilityLabel={`${t.route.details}: ${current.name}`}
         style={(state) => ({ opacity: state.pressed || isHovered(state) ? 0.7 : 1, gap: 2 })}
