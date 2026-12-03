@@ -1,3 +1,4 @@
+import { mountGenerator } from './generator.js';
 import cors from 'cors';
 import type { WalkingProvider } from './walking.js';
 import { ApiError, categories, dto, idSchema, notFound } from './contracts.js';
@@ -297,6 +298,7 @@ export function createPlacesApp(
     { admin, emptyQuery, noBody, resourceId: placeId, transact },
     walkingProvider,
   );
+  mountGenerator(app, db, emptyQuery, walkingProvider);
   app.use((_req, res) => {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Endpoint not found' } });
   });

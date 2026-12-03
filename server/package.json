@@ -32,7 +32,9 @@
     "places:request": "tsx scripts/places-preview/request.ts",
     "test:places:api": "node --import tsx --test --test-concurrency=1 \"scripts/places-preview/*-api.test.ts\"",
     "typecheck:places": "tsc -p scripts/places-preview/tsconfig.json",
-    "db:places:migrate": "node --import tsx scripts/places-preview/migrate.ts"
+    "db:places:migrate": "node --import tsx scripts/places-preview/migrate.ts",
+    "places:demo": "node --import tsx scripts/places-preview/demo.ts",
+    "places:demo:catalog": "node --import tsx scripts/places-preview/demo-catalog.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
