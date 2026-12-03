@@ -1,0 +1,20 @@
+# Disposable PostgreSQL for GitHub Actions only. No development data volume.
+# Port 5433 must be free; do not start alongside the development Compose stack.
+name: citywalk-places-ci
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: citywalk
+      POSTGRES_PASSWORD: citywalk_dev
+      POSTGRES_DB: citywalk
+      POSTGRES_INITDB_ARGS: '--locale-provider=icu --icu-locale=pl-PL'
+    ports:
+      - '127.0.0.1:5433:5432'
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U citywalk -d citywalk']
+      interval: 3s
+      timeout: 5s
+      retries: 20

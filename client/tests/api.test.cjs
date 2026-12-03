@@ -392,3 +392,23 @@ test('browse override does not replace the mock route generator', async () => {
   const result = await split('post', '/route-generator', {body:preferences});
   assert.ok(result.data.geometry);
 });
+
+test('isolated generator override sends preferences to preview anonymously and leaves browsing on main', async () => {
+  const calls = [];
+  const split = createApiClient({baseUrl:'https://main.example/api/v1',generatorBaseUrl:'http://localhost:4050/api/v1',
+    getAccessToken:()=> 'main-test-token',fetch:async(url, options)=>{calls.push({url,options});return json({data:[]});}});
+  await split('post','/route-generator',{body:preferences,accessToken:'explicit-token'});
+  assert.equal(calls[0].url,'http://localhost:4050/api/v1/route-generator');
+  assert.deepEqual(JSON.parse(calls[0].options.body),preferences);
+  assert.equal(calls[0].options.headers.Authorization,undefined);
+  await split('get','/cities',{});
+  assert.equal(calls[1].url,'https://main.example/api/v1/cities');
+  assert.equal(calls[1].options.headers.Authorization,'Bearer main-test-token');
+});
+test('explicit generator override bypasses only generation mock responses', async () => {
+  let count=0;
+  const split = createApiClient({baseUrl:'',mock:true,generatorBaseUrl:'http://localhost:4050/api/v1',
+    fetch:async(url)=>{count++;assert.equal(url,'http://localhost:4050/api/v1/route-generator');return json({data:generatedRouteFixtures[0]});}});
+  await split('get','/cities',{});assert.equal(count,0);
+  await split('post','/route-generator',{body:preferences});assert.equal(count,1);
+});
