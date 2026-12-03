@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { estimateWalkingMinutes, pathLength } from '@citywalk/shared';
+import { estimateRouteTiming, pathLength } from '@citywalk/shared';
 import { prisma } from '../../lib/prisma.js';
 
 /**
@@ -20,7 +20,7 @@ export async function recalculateRouteStats(
   const stops = await tx.routeStop.findMany({
     where: { routeId },
     orderBy: { position: 'asc' },
-    select: { latitude: true, longitude: true, costPln: true },
+    select: { latitude: true, longitude: true, costPln: true, visitMinutes: true },
   });
 
   const distanceMeters = pathLength(stops);
@@ -29,7 +29,7 @@ export async function recalculateRouteStats(
     where: { id: routeId },
     data: {
       distanceMeters,
-      durationMinutes: estimateWalkingMinutes(distanceMeters, stops.length),
+      durationMinutes: estimateRouteTiming(stops).totalDurationMinutes,
       stopCount: stops.length,
       costPln: stops.reduce((sum, stop) => sum + stop.costPln, 0),
     },

@@ -14,3 +14,7 @@ build/
 # OS noise
 .DS_Store
 Thumbs.db
+
+# Machine-local verification outputs and isolated generated Prisma client
+docs/integration/*verification.json
+server/apps/api/prisma/places-preview/generated/

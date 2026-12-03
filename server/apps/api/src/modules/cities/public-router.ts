@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { slugSchema } from '@citywalk/shared';
+import { slugSchema, type CityListResponse } from '@citywalk/shared';
 import { HttpError } from '../../lib/http-error.js';
 import { prisma } from '../../lib/prisma.js';
 import { validate, validated } from '../../middleware/validate.js';
@@ -16,13 +16,16 @@ export const publicCitiesRouter: Router = Router();
  */
 publicCitiesRouter.get('/', async (_req, res) => {
   const cities = await prisma.city.findMany({
-    orderBy: { name: 'asc' },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
     include: {
       _count: { select: { routes: { where: { status: 'PUBLISHED' } } } },
     },
   });
 
-  res.json({ items: cities.map((city) => toCityDto(city, city._count.routes)) });
+  const body: CityListResponse = {
+    data: cities.map((city) => toCityDto(city, city._count.routes)),
+  };
+  res.json(body);
 });
 
 publicCitiesRouter.get(

@@ -1,0 +1,339 @@
+import cors from 'cors';
+import type { WalkingProvider } from './walking.js';
+import { ApiError, categories, dto, idSchema, notFound } from './contracts.js';
+export type { PlaceDto } from './contracts.js';
+import { mountRoutes } from './routes.js';
+import { invalidateRouteStats } from './route-model.js';
+import express, { type RequestHandler, type ErrorRequestHandler } from 'express';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import { SignJWT, jwtVerify } from 'jose';
+import { z } from 'zod';
+import {
+  Prisma,
+  type PrismaClient,
+} from '../../apps/api/prisma/places-preview/generated/client/index.js';
+
+const writeSchema = z
+  .object({
+    cityId: idSchema,
+    name: z.string().trim().min(1).max(160),
+    description: z.string().trim().max(5000),
+    address: z.string().trim().max(300),
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    categoryIds: categories,
+    visitDurationMinutes: z.number().int().min(0).max(480),
+    estimatedCostPln: z.number().int().min(0).max(2000),
+    imageUrl: z
+      .string()
+      .url()
+      .max(2048)
+      .refine((v) => new URL(v).protocol === 'https:', 'HTTPS image URL required')
+      .nullable()
+      .optional()
+      .transform((v) => v ?? null),
+    isAvailable: z.boolean(),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (!v.isAvailable) return;
+    for (const field of ['description', 'address', 'categoryIds'] as const) {
+      if (!v[field].length)
+        ctx.addIssue({ code: 'custom', path: [field], message: 'Required for available Places' });
+    }
+  });
+
+const issuer = 'citywalk-places-preview';
+export async function issuePreviewToken(userId: string, secret: Uint8Array, lifetime = '15m') {
+  return new SignJWT({ preview: true })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(userId)
+    .setIssuer(issuer)
+    .setAudience(issuer)
+    .setIssuedAt()
+    .setExpirationTime(lifetime)
+    .sign(secret);
+}
+
+export function createPlacesApp(
+  db: PrismaClient,
+  secret: Uint8Array,
+  test = false,
+  walkingProvider?: WalkingProvider,
+) {
+  if (secret.length < 32) throw new Error('Preview signing key must contain at least 32 bytes');
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: [
+        'http://localhost:8081',
+        'http://127.0.0.1:8081',
+        'http://localhost:8082',
+        'http://127.0.0.1:8082',
+      ],
+      methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Accept', 'Content-Type', 'Authorization'],
+    }),
+  );
+  app.use(
+    rateLimit({
+      windowMs: 60000,
+      limit: 120,
+      skip: () => test,
+      handler: (_req, res) => {
+        res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } });
+      },
+    }),
+  );
+  app.use(express.json({ limit: '100kb' }));
+  app.use(express.raw({ type: () => true, limit: '100kb' }));
+  const emptyQuery: RequestHandler = (req, _res, next) => {
+    try {
+      z.object({}).strict().parse(req.query);
+      next();
+    } catch (e) {
+      next(e);
+    }
+  };
+  const noBody: RequestHandler = (req, _res, next) => {
+    if (req.body !== undefined && !(Buffer.isBuffer(req.body) && req.body.length === 0)) {
+      next(
+        new ApiError(400, 'VALIDATION_ERROR', 'Request body must be empty', [
+          { path: '$', message: 'Unexpected body' },
+        ]),
+      );
+    } else next();
+  };
+  const placeId: RequestHandler = (req, _res, next) => {
+    try {
+      idSchema.parse(req.params.id);
+      next();
+    } catch (e) {
+      next(e);
+    }
+  };
+  const admin: RequestHandler = async (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const authorization = req.headers.authorization;
+      if (!authorization?.startsWith('Bearer '))
+        throw new ApiError(401, 'UNAUTHORIZED', 'Authentication required');
+      let sub: string | undefined;
+      let issuedAt = 0;
+      try {
+        const { payload } = await jwtVerify(authorization.slice(7), secret, {
+          algorithms: ['HS256'],
+          issuer,
+          audience: issuer,
+        });
+        sub = payload.sub;
+        issuedAt = payload.iat ?? 0;
+      } catch {
+        throw new ApiError(401, 'UNAUTHORIZED', 'Authentication required');
+      }
+      const user = sub ? await db.user.findUnique({ where: { id: sub } }) : null;
+      if (!user?.isActive || issuedAt < Math.floor(user.tokensValidFrom.getTime() / 1000))
+        throw new ApiError(401, 'UNAUTHORIZED', 'Authentication required');
+      if (!['ADMIN', 'SUPER_ADMIN'].includes(user.role) || user.mustChangePassword)
+        throw new ApiError(403, 'FORBIDDEN', 'Administrator access required');
+      next();
+    } catch (e) {
+      next(e);
+    }
+  };
+  async function transact<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await db.$transaction(fn, { isolationLevel: 'Serializable' });
+      } catch (e) {
+        if (
+          e instanceof Prisma.PrismaClientKnownRequestError &&
+          (e.code === 'P2034' ||
+            (e.code === 'P2010' && ['40001', '40P01'].includes(String(e.meta?.code))))
+        ) {
+          if (attempt < 2) continue;
+          throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'Concurrent change; retry request');
+        }
+        throw e;
+      }
+    }
+    throw new Error('Unreachable');
+  }
+  app.get('/health', async (_req, res, next) => {
+    try {
+      await db.$queryRaw`SELECT 1`;
+      res.json({ status: 'ok', mode: 'places-preview' });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.get('/api/v1/places/:id', emptyQuery, noBody, placeId, async (req, res, next) => {
+    try {
+      const place = await db.place.findUnique({ where: { id: String(req.params.id) } });
+      if (!place?.isAvailable) throw notFound();
+      res.json({ data: dto(place, false) });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.use('/api/v1/admin/places', admin);
+  app.get('/api/v1/admin/places', emptyQuery, noBody, async (_req, res, next) => {
+    try {
+      res.json({
+        data: (await db.place.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] })).map((p) =>
+          dto(p),
+        ),
+      });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.get('/api/v1/admin/places/:id', emptyQuery, noBody, placeId, async (req, res, next) => {
+    try {
+      const place = await db.place.findUnique({ where: { id: String(req.params.id) } });
+      if (!place) throw notFound();
+      res.json({ data: dto(place) });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post('/api/v1/admin/places', emptyQuery, async (req, res, next) => {
+    try {
+      const data = writeSchema.parse(req.body);
+      const place = await transact(async (tx) => {
+        if (!(await tx.city.findUnique({ where: { id: data.cityId } })))
+          throw new ApiError(422, 'CITY_NOT_SUPPORTED', 'City is not supported', [
+            { path: 'cityId', message: 'City is not supported' },
+          ]);
+        return tx.place.create({ data });
+      });
+      res.status(201).json({ data: dto(place) });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.put('/api/v1/admin/places/:id', emptyQuery, placeId, async (req, res, next) => {
+    try {
+      const data = writeSchema.parse(req.body);
+      const id = String(req.params.id);
+      const place = await transact(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM places WHERE id=${id} FOR UPDATE`;
+        const current = await tx.place.findUnique({ where: { id } });
+        if (!current) throw notFound();
+        if (current.cityId !== data.cityId)
+          throw new ApiError(409, 'PLACE_CITY_CONFLICT', 'A Place cannot be moved to another city');
+        await tx.$queryRaw`SELECT r.id FROM routes r WHERE EXISTS (SELECT 1 FROM route_stops s WHERE s."routeId"=r.id AND s."placeId"=${id}) ORDER BY r.id FOR UPDATE`;
+        const routingChanged = (
+          [
+            'latitude',
+            'longitude',
+            'isAvailable',
+            'visitDurationMinutes',
+            'estimatedCostPln',
+          ] as const
+        ).some((key) => current[key] !== data[key]);
+        const linked = await tx.routeStop.findMany({
+          where: { placeId: id },
+          select: { routeId: true },
+        });
+        if (
+          routingChanged &&
+          (await tx.route.findFirst({
+            where: { status: 'PUBLISHED', stops: { some: { placeId: id } } },
+          }))
+        ) {
+          throw new ApiError(
+            409,
+            'PLACE_IN_PUBLISHED_ROUTE',
+            'Unpublish dependent routes before changing routing fields',
+          );
+        }
+        const updated = await tx.place.update({ where: { id }, data });
+        // Preview compatibility only: canonical categories remain multi-valued in Place.
+        // Legacy RouteStop cannot represent a category union and is not the new transport.
+        await tx.routeStop.updateMany({
+          where: { placeId: id },
+          data: {
+            name: data.name,
+            description: data.description,
+            address: data.address,
+            imageUrl: data.imageUrl,
+            latitude: data.latitude,
+            longitude: data.longitude,
+            costPln: data.estimatedCostPln,
+            visitMinutes: data.visitDurationMinutes,
+          },
+        });
+        if (routingChanged)
+          await invalidateRouteStats(tx, [...new Set(linked.map((stop) => stop.routeId))]);
+        return updated;
+      });
+      res.json({ data: dto(place) });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.delete('/api/v1/admin/places/:id', emptyQuery, noBody, placeId, async (req, res, next) => {
+    try {
+      const id = String(req.params.id);
+      await transact(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM places WHERE id=${id} FOR UPDATE`;
+        if (!(await tx.place.findUnique({ where: { id } }))) throw notFound();
+        if (await tx.routeStop.findFirst({ where: { placeId: id } }))
+          throw new ApiError(409, 'PLACE_IN_USE', 'Place is referenced by a curated route');
+        await tx.place.delete({ where: { id } });
+      });
+      res.status(204).end();
+    } catch (e) {
+      next(e);
+    }
+  });
+  mountRoutes(
+    app,
+    db,
+    { admin, emptyQuery, noBody, resourceId: placeId, transact },
+    walkingProvider,
+  );
+  app.use((_req, res) => {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Endpoint not found' } });
+  });
+  const errors: ErrorRequestHandler = (error, _req, res, _next) => {
+    if (error instanceof ApiError) {
+      res.status(error.status).json({
+        error: {
+          code: error.code,
+          message: error.message,
+          ...(error.issues ? { issues: error.issues } : {}),
+        },
+      });
+      return;
+    }
+    if (error instanceof z.ZodError) {
+      res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid request',
+          issues: error.issues.map((i) => ({
+            path: i.path.join('.') || '$',
+            message: i.message,
+          })),
+        },
+      });
+      return;
+    }
+    if (error instanceof SyntaxError && 'body' in error) {
+      res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid JSON' } });
+      return;
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+      res.status(409).json({ error: { code: 'PLACE_IN_USE', message: 'Place is referenced' } });
+      return;
+    }
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } });
+  };
+  app.use(errors);
+  return app;
+}

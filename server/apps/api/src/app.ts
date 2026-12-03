@@ -18,6 +18,7 @@ import { publicRoutesRouter } from './modules/routes/public-router.js';
 import { favoritesRouter } from './modules/favorites/router.js';
 import { plannerRouter } from './modules/planner/router.js';
 import { savedPlansRouter } from './modules/saved-plans/router.js';
+import { publicCategoriesRouter } from './modules/categories/router.js';
 
 /**
  * Assembles the HTTP application.
@@ -91,6 +92,7 @@ export function createApp(): Express {
 
   v1.use('/auth', authRouter);
   v1.use('/cities', publicCitiesRouter);
+  v1.use('/categories', publicCategoriesRouter);
   // Before the public routes router, whose `/:slug` would otherwise match first.
   v1.use('/routes/plan', plannerRouter);
   v1.use('/routes', publicRoutesRouter);

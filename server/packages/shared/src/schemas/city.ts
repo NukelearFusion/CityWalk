@@ -41,3 +41,8 @@ export interface CityDto {
   defaultZoom: number;
   routeCount: number;
 }
+
+/** Transitional envelope: legacy CityDto fields remain until the UI moves to IDs. */
+export interface CityListResponse {
+  data: CityDto[];
+}

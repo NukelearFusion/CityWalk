@@ -365,3 +365,30 @@ test('unsupported legacy auth/saved features make no backend requests', async ()
   await assert.rejects(legacy.signIn('example@test.pl', 'password'), { code: 'FEATURE_UNAVAILABLE' });
   await assert.rejects(legacy.fetchSavedPlans(), { code: 'FEATURE_UNAVAILABLE' });
 });
+
+test('isolated browse override uses preview only for public GETs and never sends an access token', async () => {
+  const requests = [];
+  const split = createApiClient({ baseUrl: 'https://main.example/api/v1', browseBaseUrl: 'http://localhost:4050/api/v1/',
+    getAccessToken: () => 'main-session-test-token', fetch: async (url, options) => {
+      requests.push({url, options}); return json({ data: [] });
+    } });
+  for (const [resource, parameters] of [
+    ['/cities', undefined], ['/categories', undefined], ['/routes', { query: { cityId: 'city_test' } }],
+    ['/routes/{routeId}', { path: { routeId: 'route_test' } }], ['/places/{placeId}', { path: { placeId: 'place_test' } }],
+  ]) {
+    await split('get', resource, { parameters, accessToken: 'explicit-test-token' });
+    const call = requests.at(-1);
+    assert.ok(call.url.startsWith('http://localhost:4050/api/v1/'));
+    assert.equal(call.options.headers.Authorization, undefined);
+  }
+  await split('post', '/route-generator', { body: preferences });
+  assert.equal(requests.at(-1).url, 'https://main.example/api/v1/route-generator');
+  assert.equal(requests.at(-1).options.headers.Authorization, 'Bearer main-session-test-token');
+});
+test('browse override does not replace the mock route generator', async () => {
+  const split = createApiClient({ baseUrl: '', mock: true, browseBaseUrl: 'http://localhost:4050/api/v1',
+    fetch: async (url) => { assert.equal(url, 'http://localhost:4050/api/v1/cities'); return json({data:[]}); } });
+  assert.deepEqual(await split('get', '/cities', {}), {data:[]});
+  const result = await split('post', '/route-generator', {body:preferences});
+  assert.ok(result.data.geometry);
+});

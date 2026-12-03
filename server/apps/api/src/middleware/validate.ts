@@ -33,7 +33,7 @@ export function validate<T extends ZodTypeAny>(source: Source, schema: T): Reque
         HttpError.badRequest(
           'Invalid request',
           result.error.issues.map((issue) => ({
-            path: issue.path.join('.'),
+            path: issue.path.join('.') || '$',
             message: issue.message,
           })),
         ),

@@ -69,3 +69,27 @@ export function boundsOf(points: readonly Coordinates[]): {
 
   return { south, west, north, east };
 }
+
+/** Estimated travel only; zero-length legs take zero minutes. */
+export function estimateLegWalkingMinutes(distanceMeters: number): number {
+  return distanceMeters <= 0
+    ? 0
+    : Math.max(1, Math.round(distanceMeters / WALKING_SPEED_M_PER_MIN));
+}
+
+/** Straight-line estimates, not a walking-network provider result. */
+export function estimateRouteTiming(stops: readonly (Coordinates & { visitMinutes?: number })[]) {
+  let walkingDurationMinutes = 0;
+  let visitDurationMinutes = 0;
+  for (const [index, stop] of stops.entries()) {
+    visitDurationMinutes += stop.visitMinutes ?? 0;
+    const previous = stops[index - 1];
+    if (previous)
+      walkingDurationMinutes += estimateLegWalkingMinutes(distanceBetween(previous, stop));
+  }
+  return {
+    walkingDurationMinutes,
+    visitDurationMinutes,
+    totalDurationMinutes: walkingDurationMinutes + visitDurationMinutes,
+  };
+}

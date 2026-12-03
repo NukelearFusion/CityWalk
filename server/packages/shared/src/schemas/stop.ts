@@ -43,6 +43,7 @@ export type ReorderStopsInput = z.infer<typeof reorderStopsSchema>;
 
 /** Public representation of a route stop. */
 export interface StopDto {
+  walkMinutesFromPrevious?: number | null;
   id: string;
   position: number;
   name: string;

@@ -1,0 +1,21 @@
+name: citywalk-nest-users-lab
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nest_lab
+      POSTGRES_PASSWORD: nest_lab_local
+      POSTGRES_DB: nest_users
+    ports:
+      - '127.0.0.1:5544:5432'
+    volumes:
+      - nest_users_data:/var/lib/postgresql/data
+      - ./docker/init-test.sql:/docker-entrypoint-initdb.d/01-test.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U nest_lab -d nest_users']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  nest_users_data:

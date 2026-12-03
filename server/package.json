@@ -2,7 +2,7 @@
   "name": "citywalk",
   "version": "0.1.0",
   "private": true,
-  "description": "City walking routes platform — web service and mobile app for travellers",
+  "description": "City walking routes platform \u2014 web service and mobile app for travellers",
   "license": "UNLICENSED",
   "type": "module",
   "engines": {
@@ -26,7 +26,13 @@
     "db:down": "docker compose down",
     "db:migrate": "npm run db:migrate --workspace=@citywalk/api",
     "db:seed": "npm run db:seed --workspace=@citywalk/api",
-    "db:studio": "npm run db:studio --workspace=@citywalk/api"
+    "db:studio": "npm run db:studio --workspace=@citywalk/api",
+    "db:places:verify": "node scripts/verify-places-migration.mjs",
+    "places:dev": "tsx scripts/places-preview/start.ts",
+    "places:request": "tsx scripts/places-preview/request.ts",
+    "test:places:api": "node --import tsx --test --test-concurrency=1 \"scripts/places-preview/*-api.test.ts\"",
+    "typecheck:places": "tsc -p scripts/places-preview/tsconfig.json",
+    "db:places:migrate": "node --import tsx scripts/places-preview/migrate.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",

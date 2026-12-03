@@ -1,13 +1,6 @@
 import { z } from 'zod';
-import { LIMITS, ROUTE_CATEGORIES, ROUTE_SORTS, ROUTE_STATUSES } from '../constants.js';
-import {
-  descriptionSchema,
-  idSchema,
-  nameSchema,
-  paginationQuerySchema,
-  slugSchema,
-  urlSchema,
-} from './common.js';
+import { ROUTE_CATEGORIES, ROUTE_STATUSES } from '../constants.js';
+import { descriptionSchema, idSchema, nameSchema, slugSchema, urlSchema } from './common.js';
 import type { StopDto } from './stop.js';
 
 export const routeCategorySchema = z.enum(ROUTE_CATEGORIES);
@@ -31,35 +24,8 @@ export const updateRouteSchema = createRouteSchema.partial();
 
 export type UpdateRouteInput = z.infer<typeof updateRouteSchema>;
 
-/**
- * Public search and filter parameters
- * (spec 4.1.11 Search, 4.1.12 Filter by Duration, 4.1.13 Filter by Distance).
- * `min > max` is rejected up front so the database never runs an impossible query.
- */
-export const routeQuerySchema = paginationQuerySchema
-  .extend({
-    q: z.string().trim().max(LIMITS.searchQueryMax).optional(),
-    city: slugSchema.optional(),
-    category: routeCategorySchema.optional(),
-    minDurationMinutes: z.coerce.number().int().min(0).max(1440).optional(),
-    maxDurationMinutes: z.coerce.number().int().min(0).max(1440).optional(),
-    minDistanceKm: z.coerce.number().min(0).max(100).optional(),
-    maxDistanceKm: z.coerce.number().min(0).max(100).optional(),
-    sort: z.enum(ROUTE_SORTS).default('newest'),
-  })
-  .refine(
-    ({ minDurationMinutes: min, maxDurationMinutes: max }) =>
-      min === undefined || max === undefined || min <= max,
-    {
-      message: 'minDurationMinutes must not exceed maxDurationMinutes',
-      path: ['minDurationMinutes'],
-    },
-  )
-  .refine(
-    ({ minDistanceKm: min, maxDistanceKm: max }) =>
-      min === undefined || max === undefined || min <= max,
-    { message: 'minDistanceKm must not exceed maxDistanceKm', path: ['minDistanceKm'] },
-  );
+/** Public route lists only accept an optional city ID in the revised MVP. */
+export const routeQuerySchema = z.object({ cityId: idSchema.optional() }).strict();
 
 export type RouteQuery = z.infer<typeof routeQuerySchema>;
 
@@ -75,6 +41,10 @@ export interface RouteImageDto {
 export interface RouteStatsDto {
   distanceMeters: number;
   durationMinutes: number;
+  walkingDurationMinutes: number;
+  visitDurationMinutes: number;
+  totalDurationMinutes: number;
+
   stopCount: number;
   /** Sum of the stops' per-person costs, in złoty. */
   costPln: number;
@@ -101,4 +71,9 @@ export interface RouteDetailDto extends RouteSummaryDto {
   images: RouteImageDto[];
   /** First stop of the route, if any (spec 4.1.20 — View Route Starting Point). */
   startingPoint: StopDto | null;
+}
+
+/** Transitional route fields; collection envelope is migrated independently of Places. */
+export interface RouteListResponse {
+  data: RouteSummaryDto[];
 }

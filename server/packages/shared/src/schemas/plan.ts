@@ -31,6 +31,10 @@ export interface PlanDto {
   stats: {
     distanceMeters: number;
     durationMinutes: number;
+    walkingDurationMinutes: number;
+    visitDurationMinutes: number;
+    totalDurationMinutes: number;
+
     stopCount: number;
     costPln: number;
   };

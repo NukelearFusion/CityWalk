@@ -1,3 +1,9 @@
+import {
+  estimateRouteTiming,
+  estimateLegWalkingMinutes,
+  distanceBetween,
+  pathLength,
+} from '@citywalk/shared';
 import type { City, Route, RouteImage, RouteStop } from '@prisma/client';
 import type {
   CityDto,
@@ -54,9 +60,21 @@ export function toImageDto(image: RouteImage): RouteImageDto {
   };
 }
 
-type RouteWithCity = Route & { city: Pick<City, 'id' | 'slug' | 'name'> };
+export const routeStatsInclude = {
+  city: { select: { id: true, slug: true, name: true } },
+  stops: {
+    select: { latitude: true, longitude: true, visitMinutes: true },
+    orderBy: { position: 'asc' },
+  },
+} as const;
+
+type RouteWithCity = Route & {
+  city: Pick<City, 'id' | 'slug' | 'name'>;
+  stops: Pick<RouteStop, 'latitude' | 'longitude' | 'visitMinutes'>[];
+};
 
 export function toRouteSummaryDto(route: RouteWithCity): RouteSummaryDto {
+  const timing = estimateRouteTiming(route.stops);
   return {
     id: route.id,
     slug: route.slug,
@@ -67,9 +85,10 @@ export function toRouteSummaryDto(route: RouteWithCity): RouteSummaryDto {
     coverImageUrl: route.coverImageUrl,
     city: { id: route.city.id, slug: route.city.slug, name: route.city.name },
     stats: {
-      distanceMeters: route.distanceMeters,
-      durationMinutes: route.durationMinutes,
-      stopCount: route.stopCount,
+      distanceMeters: pathLength(route.stops),
+      durationMinutes: timing.totalDurationMinutes,
+      ...timing,
+      stopCount: route.stops.length,
       costPln: route.costPln,
     },
     publishedAt: route.publishedAt?.toISOString() ?? null,
@@ -77,9 +96,15 @@ export function toRouteSummaryDto(route: RouteWithCity): RouteSummaryDto {
 }
 
 export function toRouteDetailDto(
-  route: RouteWithCity & { stops: RouteStop[]; images: RouteImage[] },
+  route: Omit<RouteWithCity, 'stops'> & { stops: RouteStop[]; images: RouteImage[] },
 ): RouteDetailDto {
-  const stops = route.stops.map(toStopDto);
+  const stops = route.stops.map((stop, index) => ({
+    ...toStopDto(stop),
+    walkMinutesFromPrevious:
+      index === 0
+        ? null
+        : estimateLegWalkingMinutes(distanceBetween(route.stops[index - 1]!, stop)),
+  }));
 
   return {
     ...toRouteSummaryDto(route),

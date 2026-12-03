@@ -1,0 +1,375 @@
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import process from 'node:process';
+import { after, before, describe, it } from 'node:test';
+import type { Server } from 'node:http';
+import { SignJWT } from 'jose';
+import { createPlacesApp, issuePreviewToken, type PlaceDto } from './app.js';
+import { connectPreviewDatabase } from './database.js';
+
+const { prisma: db } = connectPreviewDatabase();
+const secret = randomBytes(32);
+let server: Server;
+let base: string;
+let cityId: string;
+let adminToken: string;
+let regularToken: string;
+const userIds: string[] = [];
+const suffix = randomUUID();
+let linkedId: string;
+let routeId: string;
+type TestBody<T> = { data: T; error: { code: string } };
+const request = async <T = PlaceDto>(
+  method: string,
+  path: string,
+  body?: unknown,
+  token: string | undefined = adminToken,
+) => {
+  const response = await fetch(base + path, {
+    method,
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return {
+    status: response.status,
+    body: (response.status === 204 ? null : await response.json()) as TestBody<T>,
+    cache: response.headers.get('cache-control'),
+  };
+};
+const payload = () => ({
+  cityId,
+  name: ' Preview Place ',
+  description: ' Description ',
+  address: ' Address ',
+  latitude: 52.4,
+  longitude: 16.9,
+  categoryIds: ['food', 'sightseeing'],
+  visitDurationMinutes: 30,
+  estimatedCostPln: 10,
+  isAvailable: true,
+  imageUrl: 'https://example.com/place.jpg',
+});
+async function create(body = payload()) {
+  const response = await request('POST', '/api/v1/admin/places', body);
+  assert.equal(response.status, 201);
+  return response.body.data;
+}
+before(async () => {
+  await db.$connect();
+  cityId = (
+    await db.city.create({
+      data: {
+        name: 'API test city',
+        slug: 'api-' + suffix,
+        country: 'Polska',
+        centerLatitude: 52.4,
+        centerLongitude: 16.9,
+      },
+    })
+  ).id;
+  for (const role of ['ADMIN', 'USER'] as const) {
+    const user = await db.user.create({
+      data: {
+        email: `${role}-${suffix}@example.invalid`,
+        displayName: 'Test',
+        passwordHash: 'disabled-test-account',
+        role,
+        tokensValidFrom: new Date(0),
+      },
+    });
+    userIds.push(user.id);
+  }
+  adminToken = await issuePreviewToken(userIds[0]!, secret);
+  regularToken = await issuePreviewToken(userIds[1]!, secret);
+  await new Promise<void>((resolve, reject) => {
+    server = createPlacesApp(db, secret, true).listen(0, '127.0.0.1', () => resolve());
+    server.once('error', reject);
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  base = `http://127.0.0.1:${address.port}`;
+});
+after(async () => {
+  if (server)
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  if (cityId) {
+    await db.$transaction(async (tx) => {
+      await tx.routeStop.deleteMany({ where: { route: { cityId } } });
+      await tx.route.deleteMany({ where: { cityId } });
+      await tx.place.deleteMany({ where: { cityId } });
+      await tx.city.delete({ where: { id: cityId } });
+      await tx.user.deleteMany({ where: { id: { in: userIds } } });
+    });
+  }
+  await db.$disconnect();
+});
+describe('Places preview HTTP + PostgreSQL', () => {
+  it('refuses the active database before constructing a client', () => {
+    const original = process.env.PLACES_PREVIEW_DATABASE;
+    process.env.PLACES_PREVIEW_DATABASE = 'citywalk';
+    try {
+      assert.throws(() => connectPreviewDatabase(), /preview database names/);
+    } finally {
+      if (original === undefined) delete process.env.PLACES_PREVIEW_DATABASE;
+      else process.env.PLACES_PREVIEW_DATABASE = original;
+    }
+  });
+
+  it('requires bearer auth for admin methods and returns no-store', async () => {
+    const result = await request('GET', '/api/v1/admin/places', undefined, '');
+    assert.equal(result.status, 401);
+    assert.equal(result.cache, 'no-store');
+  });
+  it('rejects a regular user', async () => {
+    assert.equal(
+      (await request('GET', '/api/v1/admin/places', undefined, regularToken)).status,
+      403,
+    );
+  });
+  it('rejects invalid, expired and non-preview tokens', async () => {
+    const expired = await new SignJWT({})
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(userIds[0]!)
+      .setIssuer('citywalk-places-preview')
+      .setAudience('citywalk-places-preview')
+      .setExpirationTime(1)
+      .sign(secret);
+    const other = await new SignJWT({})
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(userIds[0]!)
+      .setIssuer('citywalk-api')
+      .setAudience('citywalk-client')
+      .setExpirationTime('15m')
+      .sign(secret);
+    for (const token of ['invalid', expired, other])
+      assert.equal((await request('GET', '/api/v1/admin/places', undefined, token)).status, 401);
+  });
+  it('checks current DB role and account state on every request', async () => {
+    await db.user.update({ where: { id: userIds[0]! }, data: { isActive: false } });
+    assert.equal((await request('GET', '/api/v1/admin/places')).status, 401);
+    await db.user.update({
+      where: { id: userIds[0]! },
+      data: { isActive: true, mustChangePassword: true },
+    });
+    assert.equal((await request('GET', '/api/v1/admin/places')).status, 403);
+    await db.user.update({ where: { id: userIds[0]! }, data: { mustChangePassword: false } });
+  });
+  it('creates a normalized Place and exposes only public fields anonymously', async () => {
+    const place = await create();
+    linkedId = place.id;
+    assert.equal(place.name, 'Preview Place');
+    assert.equal(place.description, 'Description');
+    assert.deepEqual(place.categoryIds, ['sightseeing', 'food']);
+    const result = await request('GET', `/api/v1/places/${place.id}`, undefined, '');
+    assert.equal(result.status, 200);
+    assert.equal(result.body.data.id, place.id);
+    for (const field of ['providerIdentity', 'isAvailable', 'legacySourceStopId', 'createdAt'])
+      assert.equal(field in result.body.data, false);
+  });
+  it('allows incomplete unavailable Places but hides them publicly', async () => {
+    const place = await create({
+      ...payload(),
+      isAvailable: false,
+      description: '',
+      address: '',
+      categoryIds: [],
+    });
+    assert.equal((await request('GET', `/api/v1/places/${place.id}`, undefined, '')).status, 404);
+    assert.equal((await request('GET', `/api/v1/admin/places/${place.id}`)).status, 200);
+  });
+  it('requires complete content when availability is enabled', async () => {
+    for (const body of [
+      { ...payload(), description: ' ' },
+      { ...payload(), address: ' ' },
+      { ...payload(), categoryIds: [] },
+    ])
+      assert.equal((await request('POST', '/api/v1/admin/places', body)).status, 400);
+  });
+  it('rejects numeric strings, unknown fields, duplicate categories and unsafe image URLs', async () => {
+    const invalid = [
+      { ...payload(), latitude: '52.4' },
+      { ...payload(), estimatedCostPln: '10' },
+      { ...payload(), role: 'admin' },
+      { ...payload(), categoryIds: ['food', 'food'] },
+      { ...payload(), imageUrl: 'http://example.com/a.jpg' },
+      { ...payload(), visitDurationMinutes: 481 },
+      { ...payload(), estimatedCostPln: 2001 },
+    ];
+    for (const body of invalid)
+      assert.equal((await request('POST', '/api/v1/admin/places', body)).status, 400);
+  });
+  it('returns CITY_NOT_SUPPORTED without inserting a Place', async () => {
+    const before = await db.place.count();
+    const result = await request('POST', '/api/v1/admin/places', {
+      ...payload(),
+      cityId: 'missing_city',
+    });
+    assert.equal(result.status, 422);
+    assert.equal(result.body.error.code, 'CITY_NOT_SUPPORTED');
+    assert.equal(await db.place.count(), before);
+  });
+  it('lists all available and unavailable Places and rejects query filters', async () => {
+    const result = await request<PlaceDto[]>('GET', '/api/v1/admin/places');
+    assert.equal(result.status, 200);
+    assert.ok(result.body.data.some((p) => p.isAvailable === false));
+    assert.equal((await request('GET', '/api/v1/admin/places?page=1')).status, 400);
+  });
+  it('replaces full fields, clears omitted imageUrl and preserves provider identity', async () => {
+    const body = payload();
+    const { imageUrl: _image, ...withoutImage } = body;
+    const result = await request('PUT', `/api/v1/admin/places/${linkedId}`, withoutImage);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.data.imageUrl, null);
+    assert.equal(result.body.data.providerIdentity, null);
+    assert.equal(
+      (await request('PUT', `/api/v1/admin/places/${linkedId}`, { name: 'partial' })).status,
+      400,
+    );
+  });
+  it('does not permit changing city identity', async () => {
+    const before = await db.place.findUniqueOrThrow({ where: { id: linkedId } });
+    const result = await request('PUT', `/api/v1/admin/places/${linkedId}`, {
+      ...payload(),
+      cityId: 'another_city',
+      name: 'must not apply',
+    });
+    assert.equal(result.status, 409);
+    assert.equal(result.body.error.code, 'PLACE_CITY_CONFLICT');
+    assert.deepEqual(await db.place.findUniqueOrThrow({ where: { id: linkedId } }), before);
+  });
+  it('blocks referenced Place deletion for published and draft routes', async () => {
+    const route = await db.route.create({
+      data: {
+        cityId,
+        slug: 'test-route-' + suffix,
+        name: 'Test route',
+        category: 'FOOD',
+        status: 'PUBLISHED',
+        distanceMeters: 100,
+        durationMinutes: 40,
+        stopCount: 1,
+        costPln: 10,
+      },
+    });
+    routeId = route.id;
+    await db.routeStop.create({
+      data: {
+        routeId,
+        placeId: linkedId,
+        position: 1,
+        name: 'Legacy test',
+        latitude: 52.4,
+        longitude: 16.9,
+        visitMinutes: 30,
+      },
+    });
+    for (const status of ['PUBLISHED', 'DRAFT'] as const) {
+      await db.route.update({ where: { id: routeId }, data: { status } });
+      const result = await request('DELETE', `/api/v1/admin/places/${linkedId}`);
+      assert.equal(result.status, 409);
+      assert.equal(result.body.error.code, 'PLACE_IN_USE');
+    }
+    await db.route.update({ where: { id: routeId }, data: { status: 'PUBLISHED' } });
+  });
+  it('allows normalized metadata/category edits on published dependencies without changing stats', async () => {
+    const before = await db.route.findUniqueOrThrow({ where: { id: routeId } });
+    const result = await request('PUT', `/api/v1/admin/places/${linkedId}`, {
+      ...payload(),
+      name: ' Updated name ',
+      categoryIds: ['nature', 'food'],
+    });
+    assert.equal(result.status, 200);
+    assert.equal(result.body.data.name, 'Updated name');
+    assert.deepEqual(result.body.data.categoryIds, ['food', 'nature']);
+    const after = await db.route.findUniqueOrThrow({ where: { id: routeId } });
+    assert.equal(after.distanceMeters, before.distanceMeters);
+    assert.equal(after.durationMinutes, before.durationMinutes);
+    assert.equal(
+      (await db.routeStop.findFirstOrThrow({ where: { placeId: linkedId } })).name,
+      'Updated name',
+    );
+  });
+  it('rejects every routing-relevant change atomically while a route is published', async () => {
+    const before = await db.place.findUniqueOrThrow({ where: { id: linkedId } });
+    for (const patch of [
+      { latitude: 53 },
+      { longitude: 17 },
+      { visitDurationMinutes: 31 },
+      { estimatedCostPln: 11 },
+      { isAvailable: false },
+    ]) {
+      const result = await request('PUT', `/api/v1/admin/places/${linkedId}`, {
+        ...payload(),
+        ...patch,
+        name: 'must not apply',
+      });
+      assert.equal(result.status, 409);
+      assert.equal(result.body.error.code, 'PLACE_IN_PUBLISHED_ROUTE');
+      assert.deepEqual(await db.place.findUniqueOrThrow({ where: { id: linkedId } }), before);
+    }
+  });
+  it('updates draft-only dependencies and invalidates their stored stats atomically', async () => {
+    await db.route.update({ where: { id: routeId }, data: { status: 'DRAFT' } });
+    const result = await request('PUT', `/api/v1/admin/places/${linkedId}`, {
+      ...payload(),
+      visitDurationMinutes: 45,
+    });
+    assert.equal(result.status, 200);
+    const stop = await db.routeStop.findFirstOrThrow({ where: { placeId: linkedId } });
+    assert.equal(stop.visitMinutes, 45);
+    const route = await db.route.findUniqueOrThrow({ where: { id: routeId } });
+    assert.equal(route.distanceMeters, 0);
+    assert.equal(route.durationMinutes, 0);
+  });
+  it('deletes an independent Place with a bodyless 204 and reports missing IDs', async () => {
+    const place = await create();
+    const result = await request('DELETE', `/api/v1/admin/places/${place.id}`);
+    assert.equal(result.status, 204);
+    assert.equal(result.body, null);
+    assert.equal((await request('DELETE', `/api/v1/admin/places/${place.id}`)).status, 404);
+    assert.equal((await request('GET', '/api/v1/places/missing', undefined, '')).status, 404);
+  });
+  it('serializes concurrent updates without partially applied records', async () => {
+    const place = await create();
+    const results = await Promise.all(
+      ['One', 'Two'].map((name) =>
+        request('PUT', `/api/v1/admin/places/${place.id}`, { ...payload(), name }),
+      ),
+    );
+    assert.ok(results.every((r) => r.status === 200));
+    const stored = await db.place.findUniqueOrThrow({ where: { id: place.id } });
+    assert.ok(['One', 'Two'].includes(stored.name));
+  });
+  it('preserves a non-null provider identity and rejects provider writes', async () => {
+    const place = await create();
+    await db.place.update({
+      where: { id: place.id },
+      data: { provider: 'test-provider', providerPlaceId: suffix },
+    });
+    const result = await request('PUT', `/api/v1/admin/places/${place.id}`, payload());
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body.data.providerIdentity, {
+      provider: 'test-provider',
+      providerPlaceId: suffix,
+    });
+    assert.equal(
+      (
+        await request('PUT', `/api/v1/admin/places/${place.id}`, {
+          ...payload(),
+          providerIdentity: null,
+        })
+      ).status,
+      400,
+    );
+  });
+  it('rejects bodies on DELETE before applying a deletion', async () => {
+    const place = await create();
+    assert.equal((await request('DELETE', `/api/v1/admin/places/${place.id}`, {})).status, 400);
+    assert.ok(await db.place.findUnique({ where: { id: place.id } }));
+  });
+});

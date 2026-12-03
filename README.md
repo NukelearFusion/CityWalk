@@ -57,3 +57,12 @@ npm start            # QR-код для Expo Go (SDK 57) или клавиша w
 ```
 
 Подробно — в [docs/DEMO.md](docs/DEMO.md).
+
+
+## Places и пешеходная маршрутизация: изолированный preview
+
+Новая реализация находится в `server/scripts/places-preview`, учебный NestJS-сервис —
+в `examples/nestjs-users`. Preview использует отдельную локальную копию PostgreSQL,
+не переключает основной API и не применяет Places-миграции к основной базе.
+Пошаговый запуск и ограничения: [integration handoff](docs/integration/pull-request-handoff.md).
+Текущие OpenAPI-типы клиента, генератор, Expo58 и Mapbox сохранены.
