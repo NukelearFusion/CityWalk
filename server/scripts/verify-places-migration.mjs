@@ -69,7 +69,7 @@ function fingerprint(database) {
     database,
     `SELECT jsonb_build_object(
     'cities', (SELECT md5(COALESCE(jsonb_agg(to_jsonb(c) ORDER BY c.id)::text,'[]')) FROM cities c),
-    'routes', (SELECT md5(COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.id)::text,'[]')) FROM routes r),
+    'routes', (SELECT md5(COALESCE(jsonb_agg(to_jsonb(r)-'walkingSnapshot' ORDER BY r.id)::text,'[]')) FROM routes r),
     'stops', (SELECT md5(COALESCE(jsonb_agg(to_jsonb(s)-'placeId' ORDER BY s.id)::text,'[]')) FROM route_stops s)
   );`,
   ).trim();
@@ -137,6 +137,11 @@ assert.equal(
   fingerprint(name),
   before,
   'All legacy columns, IDs, order and metadata must be preserved',
+);
+// The additive routing column is excluded from legacy hashes, but must start empty.
+assert.equal(
+  sql(name, 'SELECT count(*) FROM routes WHERE "walkingSnapshot" IS NOT NULL;').trim(),
+  '0',
 );
 const counts = JSON.parse(
   sql(
