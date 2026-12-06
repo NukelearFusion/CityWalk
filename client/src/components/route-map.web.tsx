@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import L from 'leaflet';
-import { ensureLeafletStyles } from './map/leaflet-styles.web';
+import 'leaflet/dist/leaflet.css';
 import { MapStatus } from '@/components/map/map-status';
 import { useLayout } from '@/hooks/use-layout';
 import { prepareRouteMap, type PreparedRouteMap } from '@/lib/map';
@@ -11,16 +11,13 @@ import type { MapPoint, RouteMapProps } from './map/types';
 export type { MapPoint, RouteMapProps } from './map/types';
 type ReadyMap = Extract<PreparedRouteMap, { status: 'ready' }>;
 const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const EDGE = 48;
 
 function markerIcon(point: MapPoint, focused: boolean): L.DivIcon {
   const size = focused ? 40 : 32;
   return L.divIcon({
-    className: '',
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
+    className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
     // position has already passed the integer guard; no API text enters HTML.
     html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${colors.cta};
       border:2px solid #fff;box-sizing:border-box;display:flex;align-items:center;justify-content:center;
@@ -31,23 +28,12 @@ function markerIcon(point: MapPoint, focused: boolean): L.DivIcon {
 
 /** Web deliberately keeps Leaflet; only backend geometry supplies the route line. */
 export function RouteMap(props: RouteMapProps) {
-  const data = useMemo(
-    () => prepareRouteMap(props.points, props.geometry),
-    [props.points, props.geometry],
-  );
+  const data = useMemo(() => prepareRouteMap(props.points, props.geometry), [props.points, props.geometry]);
   const [attempt, setAttempt] = useState(0);
   return (
     <View style={[{ overflow: 'hidden', backgroundColor: colors.surfaceMuted }, props.style]}>
-      {data.status !== 'ready' ? (
-        <MapStatus status={data.status} />
-      ) : (
-        <WebMap
-          key={attempt}
-          {...props}
-          data={data}
-          onRetry={() => setAttempt((value) => value + 1)}
-        />
-      )}
+      {data.status !== 'ready' ? <MapStatus status={data.status} />
+        : <WebMap key={attempt} {...props} data={data} onRetry={() => setAttempt((value) => value + 1)} />}
     </View>
   );
 }
@@ -66,86 +52,50 @@ function WebMap(props: RouteMapProps & { data: ReadyMap; onRetry: () => void }) 
   return (
     <View style={{ flex: 1 }}>
       <LeafletCanvas {...props} onReady={onReady} onFailure={onFailure} />
-      {!loaded ? (
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <MapStatus status="loading" />
-        </View>
-      ) : null}
+      {!loaded ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><MapStatus status="loading" /></View> : null}
     </View>
   );
 }
 
 function LeafletCanvas({
-  data,
-  interactive = true,
-  focusedId = null,
-  onSelect,
-  inset,
-  fitKey = 0,
-  onReady,
-  onFailure,
+  data, interactive = true, focusedId = null, onSelect, inset, fitKey = 0, onReady, onFailure,
 }: RouteMapProps & { data: ReadyMap; onReady: () => void; onFailure: () => void }) {
   const showZoom = useLayout().isDesktop;
-  const [mapReady, setMapReady] = useState(false);
   const containerRef = useRef<ViewInstance>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
   const fitRef = useRef<(animate: boolean) => void>(() => undefined);
   const onSelectRef = useRef(onSelect);
-  useEffect(() => {
-    onSelectRef.current = onSelect;
-  }, [onSelect]);
+  useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
 
   useEffect(() => {
     const element = containerRef.current as unknown as HTMLElement | null;
     if (!element) return;
     let map: L.Map | undefined;
     let observer: ResizeObserver | undefined;
-    let cancelled = false;
-    void ensureLeafletStyles()
-      .then(() => {
-        if (cancelled) return;
-        try {
-          map = L.map(element, {
-            zoomControl: false,
-            zoomSnap: 0.25,
-            zoomDelta: 0.5,
-            dragging: interactive,
-            scrollWheelZoom: interactive,
-            doubleClickZoom: interactive,
-            touchZoom: interactive,
-            keyboard: interactive,
-            attributionControl: true,
-          });
-          L.tileLayer(TILE_URL, { attribution: ATTRIBUTION, maxZoom: 19, className: 'trasa-tiles' })
-            .on('load', onReady)
-            .on('tileerror', onFailure)
-            .addTo(map);
-          if (interactive && showZoom) L.control.zoom({ position: 'bottomright' }).addTo(map);
-          map.attributionControl.setPrefix(false);
-          layerRef.current = L.layerGroup().addTo(map);
-          mapRef.current = map;
-          let fitted = false;
-          observer = new ResizeObserver(() => {
-            map?.invalidateSize();
-            if (!fitted && element.clientHeight > 0) {
-              fitted = true;
-              fitRef.current(false);
-            }
-          });
-          observer.observe(element);
-          setMapReady(true);
-        } catch {
-          onFailure();
-        }
-      })
-      .catch(onFailure);
+    try {
+      map = L.map(element, {
+        zoomControl: false, zoomSnap: 0.25, zoomDelta: 0.5,
+        dragging: interactive, scrollWheelZoom: interactive, doubleClickZoom: interactive,
+        touchZoom: interactive, keyboard: interactive, attributionControl: true,
+      });
+      L.tileLayer(TILE_URL, { attribution: ATTRIBUTION, maxZoom: 19, className: 'trasa-tiles' })
+        .on('load', onReady).on('tileerror', onFailure).addTo(map);
+      if (interactive && showZoom) L.control.zoom({ position: 'bottomright' }).addTo(map);
+      map.attributionControl.setPrefix(false);
+      layerRef.current = L.layerGroup().addTo(map);
+      mapRef.current = map;
+      let fitted = false;
+      observer = new ResizeObserver(() => {
+        map?.invalidateSize();
+        if (!fitted && element.clientHeight > 0) { fitted = true; fitRef.current(false); }
+      });
+      observer.observe(element);
+    } catch {
+      onFailure();
+    }
     return () => {
-      cancelled = true;
-      observer?.disconnect();
-      map?.remove();
-      mapRef.current = null;
-      layerRef.current = null;
+      observer?.disconnect(); map?.remove(); mapRef.current = null; layerRef.current = null;
     };
     // Interactivity and zoom-control placement are fixed for this map instance.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -155,57 +105,34 @@ function LeafletCanvas({
     const layer = layerRef.current;
     if (!layer) return;
     layer.clearLayers();
-    const path = data.geometry.coordinates.map(([longitude, latitude]) =>
-      L.latLng(latitude, longitude),
-    );
-    L.polyline(path, {
-      color: colors.accent,
-      weight: 5,
-      lineCap: 'round',
-      dashArray: '1 11',
-    }).addTo(layer);
+    const path = data.geometry.coordinates.map(([longitude, latitude]) => L.latLng(latitude, longitude));
+    L.polyline(path, { color: colors.accent, weight: 5, lineCap: 'round', dashArray: '1 11' }).addTo(layer);
     for (const point of data.points) {
       L.marker([point.latitude, point.longitude], {
-        icon: markerIcon(point, point.id === focusedId),
-        title: `${point.position}. ${point.name}`,
-        keyboard: true,
-        zIndexOffset: point.id === focusedId ? 1000 : 0,
-      })
-        .on('click', () => onSelectRef.current?.(point))
-        .addTo(layer);
+        icon: markerIcon(point, point.id === focusedId), title: `${point.position}. ${point.name}`,
+        keyboard: true, zIndexOffset: point.id === focusedId ? 1000 : 0,
+      }).on('click', () => onSelectRef.current?.(point)).addTo(layer);
     }
-  }, [data, focusedId, mapReady]);
+  }, [data, focusedId]);
 
   useEffect(() => {
     fitRef.current = (animate) => {
       const map = mapRef.current;
       if (!map) return;
       const { ne, sw } = data.bounds;
-      map.fitBounds(
-        [
-          [sw[1], sw[0]],
-          [ne[1], ne[0]],
-        ],
-        {
-          paddingTopLeft: L.point(EDGE + (inset?.left ?? 0), EDGE + (inset?.top ?? 0)),
-          paddingBottomRight: L.point(EDGE + (inset?.right ?? 0), EDGE + (inset?.bottom ?? 0)),
-          maxZoom: 16,
-          animate,
-        },
-      );
+      map.fitBounds([[sw[1], sw[0]], [ne[1], ne[0]]], {
+        paddingTopLeft: L.point(EDGE + (inset?.left ?? 0), EDGE + (inset?.top ?? 0)),
+        paddingBottomRight: L.point(EDGE + (inset?.right ?? 0), EDGE + (inset?.bottom ?? 0)),
+        maxZoom: 16, animate,
+      });
     };
-  }, [mapReady, data.bounds, inset?.top, inset?.right, inset?.bottom, inset?.left]);
-  useEffect(() => {
-    fitRef.current(fitKey > 0);
-  }, [mapReady, fitKey, data.bounds]);
+  }, [data.bounds, inset?.top, inset?.right, inset?.bottom, inset?.left]);
+  useEffect(() => { fitRef.current(fitKey > 0); }, [fitKey, data.bounds]);
   useEffect(() => {
     const point = data.points.find((item) => item.id === focusedId);
     const map = mapRef.current;
-    if (map && point)
-      map.flyTo([point.latitude, point.longitude], Math.max(map.getZoom(), 16), { duration: 0.6 });
-  }, [mapReady, focusedId, data.points]);
+    if (map && point) map.flyTo([point.latitude, point.longitude], Math.max(map.getZoom(), 16), { duration: 0.6 });
+  }, [focusedId, data.points]);
 
-  return (
-    <View ref={containerRef} style={{ flex: 1, backgroundColor: colors.surfaceMuted, zIndex: 0 }} />
-  );
+  return <View ref={containerRef} style={{ flex: 1, backgroundColor: colors.surfaceMuted, zIndex: 0 }} />;
 }

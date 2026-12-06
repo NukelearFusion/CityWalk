@@ -39,10 +39,6 @@ function isObject(value: unknown): value is Record<string, unknown> {
 /** A single JSON transport, shared by real and mock requests. No automatic retries. */
 export function createApiClient(config: {
   baseUrl: string;
-  /** Optional isolated read-only city/route/place browser API. */
-  browseBaseUrl?: string;
-  /** Optional isolated anonymous generator, independent of browsing and mock mode. */
-  generatorBaseUrl?: string;
   mock?: boolean;
   getAccessToken?: () => string | null;
   fetch?: typeof fetch;
@@ -67,22 +63,16 @@ export function createApiClient(config: {
     const search = query.toString();
     if (search) resource += `?${search}`;
 
-    const browse = Boolean(config.browseBaseUrl) && method === 'get' &&
-      (path === '/cities' || path === '/categories' || path === '/routes' || path === '/routes/{routeId}' || path === '/places/{placeId}');
-    const generator = Boolean(config.generatorBaseUrl) && method === 'post' && path === '/route-generator';
-    const isolated = browse || generator;
-    const baseUrl = generator ? config.generatorBaseUrl! : browse ? config.browseBaseUrl! : config.baseUrl;
-    const mock = config.mock && !isolated;
-    if (!mock && !/^https?:\/\//.test(baseUrl)) {
+    if (!config.mock && !/^https?:\/\//.test(config.baseUrl)) {
       throw new ApiError(0, 'Set an absolute EXPO_PUBLIC_API_URL or enable EXPO_PUBLIC_API_MOCK.', 'CONFIGURATION_ERROR');
     }
 
-    const token = isolated ? undefined : options.accessToken ?? config.getAccessToken?.();
+    const token = options.accessToken ?? config.getAccessToken?.();
     let response: Response;
     try {
-      response = mock
+      response = config.mock
         ? await mockRequest(method, resource, options.body)
-        : await (config.fetch ?? fetch)(`${baseUrl.replace(/\/+$/, '')}${resource}`, {
+        : await (config.fetch ?? fetch)(`${config.baseUrl.replace(/\/+$/, '')}${resource}`, {
           method: method.toUpperCase(),
           signal: options.signal,
           headers: {
@@ -133,8 +123,6 @@ export function setAccessToken(token: string | null): void {
 
 export const apiRequest = createApiClient({
   baseUrl: process.env.EXPO_PUBLIC_API_URL ?? '',
-  browseBaseUrl: process.env.EXPO_PUBLIC_BROWSE_API_URL || undefined,
-  generatorBaseUrl: process.env.EXPO_PUBLIC_GENERATOR_API_URL || undefined,
   mock: isUsingMockData,
   getAccessToken: () => accessToken,
 });
