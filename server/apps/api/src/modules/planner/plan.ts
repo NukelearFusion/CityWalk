@@ -73,7 +73,7 @@ const walkMinutes = (from: Coordinates, to: Coordinates) =>
  * always continue to the closest one not yet visited. Ties go by name, so the
  * same set always comes out in the same order.
  */
-function walkingOrder(places: readonly Place[], center: Coordinates): Place[] {
+export function walkingOrder(places: readonly Place[], center: Coordinates): Place[] {
   const remaining = [...places];
   const ordered: Place[] = [];
   let from: Coordinates = center;

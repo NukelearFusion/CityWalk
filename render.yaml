@@ -47,3 +47,9 @@ services:
         sync: false
       - key: SMTP_FROM
         sync: false
+      # Tryb AI. Free key from https://aistudio.google.com/apikey; when unset
+      # the AI endpoints answer 503 and everything else works.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-flash-latest

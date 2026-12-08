@@ -70,6 +70,16 @@ const envSchema = z
      */
     RECOVERY_EMAIL: z.string().email(),
 
+    /**
+     * Tryb AI. A key from Google AI Studio works on Gemini's free tier; without
+     * one the AI endpoints answer 503 and the rest of the API is unaffected.
+     */
+    GEMINI_API_KEY: optional(),
+    /** A Flash model keeps Tryb AI within the free tier's limits. */
+    GEMINI_MODEL: z.string().trim().min(1).default('gemini-flash-latest'),
+    /** Upper bound for one Gemini call, so a slow answer cannot hold a request open. */
+    GEMINI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(20000),
+
     /** SMTP transport for one-time codes. Without it, codes cannot be delivered. */
     SMTP_HOST: optional(),
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
@@ -128,6 +138,9 @@ export const isTest = env.NODE_ENV === 'test';
 export const hasImageHosting = Boolean(
   env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET,
 );
+
+/** Whether Tryb AI can answer at all. */
+export const hasAi = Boolean(env.GEMINI_API_KEY);
 
 /** Whether one-time codes can actually be delivered. */
 export const hasMailTransport = Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD);
