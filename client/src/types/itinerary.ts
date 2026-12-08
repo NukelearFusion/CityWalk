@@ -38,6 +38,8 @@ export interface Itinerary {
   backHref: string;
   title: string;
   cityName: string;
+  /** Walking minutes of the whole route, when the source reports them. */
+  walkingMinutes?: number;
   /** Theme of a ready-made route; planned routes have none. */
   routeCategory?: RouteCategory;
   stops: ItineraryStop[];

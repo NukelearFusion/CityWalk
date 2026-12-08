@@ -17,11 +17,11 @@ export function Chip({ label, selected = false, onPress, style }: ChipProps) {
 
   const container: ViewStyle = {
     paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.sm + 2,
-    borderRadius: theme.radius.full,
+    minHeight: 44,
+    justifyContent: 'center',
     backgroundColor: selected ? theme.colors.accent : theme.colors.surface,
-    borderWidth: 1,
-    borderColor: selected ? theme.colors.accent : theme.colors.border,
+    borderWidth: theme.borders.base,
+    borderColor: theme.colors.text,
   };
 
   const content = (
@@ -42,7 +42,7 @@ export function Chip({ label, selected = false, onPress, style }: ChipProps) {
       accessibilityLabel={label}
       style={(state) => [
         container,
-        isHovered(state) && !selected && { borderColor: theme.colors.accent },
+        isHovered(state) && !selected && { backgroundColor: theme.colors.background },
         state.pressed && { opacity: 0.75 },
         style,
       ]}

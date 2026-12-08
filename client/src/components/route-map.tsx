@@ -2,9 +2,12 @@ import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 
 import { Pressable, StyleSheet, View } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import type { Camera } from '@rnmapbox/maps';
-import { StopNumber } from '@/components/route/stop-number';
+import { StopMarker } from '@/components/route/stop-marker';
 import { MapStatus } from '@/components/map/map-status';
-import { mapboxTokenStatus, mapLoadingFailure, prepareRouteMap, type PreparedRouteMap, type MapStatus as Status } from '@/lib/map';
+import {
+  mapboxTokenStatus, mapLoadingFailure, prepareRouteMap, splitPath,
+  type PreparedRouteMap, type MapStatus as Status,
+} from '@/lib/map';
 import { useTheme } from '@/theme';
 import type { RouteMapProps } from './map/types';
 
@@ -62,10 +65,14 @@ function NativeMap(props: RouteMapProps & { data: ReadyMap; onRetry: () => void 
 }
 
 function MapboxCanvas({
-  sdk, data, interactive = true, focusedId = null, onSelect, inset, fitKey = 0, onReady, onFailure,
+  sdk, data, interactive = true, focusedId = null, currentId = null, onSelect, inset, fitKey = 0, onReady, onFailure,
 }: RouteMapProps & { sdk: MapboxSDK; data: ReadyMap; onReady: () => void; onFailure: (error: unknown) => void }) {
   const theme = useTheme();
   const camera = useRef<Camera>(null);
+  const path = useMemo(
+    () => splitPath(data.geometry.coordinates, data.points.find((point) => point.id === currentId)),
+    [data, currentId],
+  );
   const [styleReady, setStyleReady] = useState(false);
   const padding = useMemo(() => ({
     paddingTop: EDGE + (inset?.top ?? 0), paddingRight: EDGE + (inset?.right ?? 0),
@@ -97,16 +104,30 @@ function MapboxCanvas({
         onDidFinishLoadingMap={onReady} onMapLoadingError={onFailure}
       >
         <sdk.Camera ref={camera} defaultSettings={{ bounds: data.bounds, padding }} maxZoomLevel={18} />
-        <sdk.ShapeSource id="walking-route" shape={{ type: 'Feature', properties: {}, geometry: data.geometry }}>
-          <sdk.LineLayer id="walking-route-line" style={{ lineColor: theme.colors.accent,
-            lineWidth: 5, lineCap: 'round', lineJoin: 'round', lineDasharray: [1, 2] }} />
+        {path.walked.length > 1 ? (
+          <sdk.ShapeSource id="walked-route"
+            shape={{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: path.walked } }}>
+            <sdk.LineLayer id="walked-route-line" style={{ lineColor: theme.colors.text,
+              lineWidth: 6, lineCap: 'round', lineJoin: 'round' }} />
+          </sdk.ShapeSource>
+        ) : null}
+        <sdk.ShapeSource id="walking-route"
+          shape={{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: path.ahead } }}>
+          <sdk.LineLayer id="walking-route-line" style={{ lineColor: theme.colors.text,
+            lineWidth: 5, lineJoin: 'round', lineDasharray: [2, 1.5] }} />
         </sdk.ShapeSource>
         {data.points.map((point) => (
           <sdk.MarkerView key={point.id} coordinate={[point.longitude, point.latitude]}
             allowOverlap anchor={{ x: 0.5, y: 0.5 }} isSelected={point.id === focusedId}>
             <Pressable onPress={() => onSelect?.(point)} disabled={!interactive || !onSelect}
               accessibilityRole="button" accessibilityLabel={`${point.position}. ${point.name}`} hitSlop={8}>
-              <StopNumber position={point.position} size={point.id === focusedId ? 40 : 32} ringed />
+              {point.id === currentId ? (
+                <View style={{ padding: 10, borderRadius: 40, backgroundColor: `${point.color ?? theme.colors.text}40` }}>
+                  <StopMarker position={point.position} color={point.color} size={46} />
+                </View>
+              ) : (
+                <StopMarker position={point.position} color={point.color} />
+              )}
             </Pressable>
           </sdk.MarkerView>
         ))}

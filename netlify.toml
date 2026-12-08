@@ -12,6 +12,7 @@
   # block third-party cookies (Safari, Brave) still let people sign in.
   # Baked into the bundle at build time; file-based settings override the UI.
   EXPO_PUBLIC_API_MOCK = "true"
+  EXPO_PUBLIC_AI_MOCK = "true"
   EXPO_PUBLIC_API_URL = "/api/v1"
 
 # Public frontend previews use fixtures while the backend is developed separately.

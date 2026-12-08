@@ -17,13 +17,14 @@ export function Badge({ label, tone = 'cta' }: BadgeProps) {
         alignSelf: 'flex-start',
         paddingHorizontal: theme.spacing.sm + 2,
         paddingVertical: 3,
-        borderRadius: theme.radius.full,
-        backgroundColor: tone === 'cta' ? theme.tiles.blush : theme.colors.surfaceMuted,
+        borderWidth: theme.borders.thin,
+        borderColor: tone === 'cta' ? theme.colors.text : theme.colors.border,
+        backgroundColor: theme.colors.surface,
       }}
     >
       <Text
         variant="caption"
-        color={tone === 'cta' ? 'eyebrow' : 'textMuted'}
+        color={tone === 'cta' ? 'text' : 'textMuted'}
         style={{ fontFamily: theme.fonts.semibold }}
       >
         {label}

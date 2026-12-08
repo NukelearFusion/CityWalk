@@ -8,7 +8,9 @@ export default function RouteStopScreen() {
 
   return (
     <ReadyRouteGate>
-      {(_route, itinerary) => <StopScreen itinerary={itinerary} position={Number(position)} />}
+      {(route, itinerary) => (
+        <StopScreen itinerary={itinerary} position={Number(position)} routeId={route.id} />
+      )}
     </ReadyRouteGate>
   );
 }

@@ -52,3 +52,32 @@ export function mapLoadingFailure(payload: unknown): 'invalid-token' | 'load-err
   return typeof error === 'string' && /\b(401|403)\b|unauthori[sz]ed|forbidden|(?:invalid|expired|revoked).*(?:token|credential)/i.test(error)
     ? 'invalid-token' : 'load-error';
 }
+
+type Coordinate = [number, number];
+
+/**
+ * Splits the path where it passes the stop the traveller is heading to: the
+ * part already walked and the part still ahead. Both include the split point,
+ * so the two lines meet. Without a current stop, everything is ahead.
+ */
+export function splitPath(
+  coordinates: readonly Coordinate[],
+  current: { latitude: number; longitude: number } | undefined,
+): { walked: Coordinate[]; ahead: Coordinate[] } {
+  if (!current || coordinates.length < 2) return { walked: [], ahead: [...coordinates] };
+  let nearest = 0;
+  let best = Infinity;
+  coordinates.forEach(([longitude, latitude], index) => {
+    const distance = (longitude - current.longitude) ** 2 + (latitude - current.latitude) ** 2;
+    if (distance < best) {
+      best = distance;
+      nearest = index;
+    }
+  });
+  return { walked: coordinates.slice(0, nearest + 1), ahead: coordinates.slice(nearest) };
+}
+
+/** Only colours from the design tokens reach marker HTML; anything else is ink. */
+export function safeColor(color: string | undefined, fallback: string): string {
+  return color && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : fallback;
+}

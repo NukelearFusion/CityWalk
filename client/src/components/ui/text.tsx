@@ -10,6 +10,7 @@ type ColorToken =
   | 'cta'
   | 'onCta'
   | 'eyebrow'
+  | 'highlight'
   | 'danger';
 
 export interface TextProps extends RNTextProps {

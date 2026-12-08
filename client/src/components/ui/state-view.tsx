@@ -30,13 +30,14 @@ export function EmptyState({ icon, title, body, action }: EmptyStateProps) {
         style={{
           width: 64,
           height: 64,
-          borderRadius: theme.radius.full,
-          backgroundColor: theme.colors.surfaceMuted,
+          borderWidth: theme.borders.base,
+          borderColor: theme.colors.text,
+          backgroundColor: theme.colors.surface,
           alignItems: 'center',
           justifyContent: 'center',
         }}
       >
-        <Ionicons name={icon} size={28} color={theme.colors.textSubtle} />
+        <Ionicons name={icon} size={28} color={theme.colors.text} />
       </View>
 
       <Text variant="heading" align="center">

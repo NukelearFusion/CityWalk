@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { WizardLayout } from '@/components/plan/wizard-layout';
@@ -8,6 +9,7 @@ import { formatDuration } from '@/lib/format';
 import { WALKING_INTENSITIES } from '@/lib/generator';
 import { isHovered } from '@/lib/interaction';
 import { generationErrorMessage, PLANNED_ROUTE_HREF } from '@/lib/plan-copy';
+import { markStepSeen } from '@/lib/steps-seen';
 import { useTheme } from '@/theme';
 
 const DURATIONS = [30, 60, 120, 180, 240, 360, 720];
@@ -19,6 +21,7 @@ export default function PlanTimeStep() {
   const { t } = i18n;
   const router = useRouter();
   const { preferences, setMaxMinutes, setWalkingIntensity, generate, generating, failure, ready } = usePlan();
+  useEffect(() => markStepSeen('time'), []);
   const validDuration = Number.isInteger(preferences.maxMinutes) && preferences.maxMinutes >= 30 && preferences.maxMinutes <= 720;
   const onGenerate = async () => {
     if (await generate()) router.push(PLANNED_ROUTE_HREF);
@@ -39,7 +42,7 @@ export default function PlanTimeStep() {
               accessibilityState={{ selected }} disabled={generating}
               style={(state) => ({
                 flexBasis: '30%', flexGrow: 1, padding: theme.spacing.md,
-                borderRadius: theme.radius.lg, borderWidth: 1.5,
+                borderWidth: theme.borders.base,
                 backgroundColor: selected ? theme.colors.accent : theme.colors.surface,
                 borderColor: selected || isHovered(state) ? theme.colors.accent : theme.colors.border,
               })}
@@ -55,7 +58,7 @@ export default function PlanTimeStep() {
           value={Number.isFinite(preferences.maxMinutes) ? String(preferences.maxMinutes) : ''}
           onChangeText={(text) => setMaxMinutes(text.trim() === '' ? NaN : Number(text))}
           inputMode="numeric" accessibilityLabel={t.plan.customDuration} editable={ready && !generating}
-          style={{ padding: theme.spacing.md, borderWidth: 1, borderRadius: theme.radius.md,
+          style={{ padding: theme.spacing.md, borderWidth: theme.borders.base,
             borderColor: validDuration ? theme.colors.border : theme.colors.danger,
             color: theme.colors.text, fontFamily: theme.fonts.regular, fontSize: 18 }}
         />
@@ -71,7 +74,7 @@ export default function PlanTimeStep() {
               key={intensity} onPress={() => setWalkingIntensity(intensity)} accessibilityRole="button"
               accessibilityState={{ selected }} disabled={generating}
               style={(state) => ({
-                padding: theme.spacing.lg, borderRadius: theme.radius.lg, borderWidth: 1.5,
+                padding: theme.spacing.lg, borderWidth: theme.borders.base,
                 backgroundColor: selected ? theme.colors.accent : theme.colors.surface,
                 borderColor: selected || isHovered(state) ? theme.colors.accent : theme.colors.border,
               })}

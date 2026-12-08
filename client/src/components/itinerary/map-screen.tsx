@@ -5,25 +5,25 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { RouteMap } from '@/components/route-map';
 import { Button } from '@/components/ui/button';
+import { CategorySwatch } from '@/components/ui/category-icon';
 import { IconButton } from '@/components/ui/icon-button';
+import { SegmentedProgress } from '@/components/ui/segmented-progress';
 import { Text } from '@/components/ui/text';
-import { useLayout } from '@/hooks/use-layout';
 import { useI18n } from '@/i18n';
 import { formatHours } from '@/lib/format';
 import { isHovered } from '@/lib/interaction';
+import { legWalkMinutes, stopCategory, stopColor } from '@/lib/itinerary';
 import { walkingDirectionsUrl } from '@/lib/maps-link';
-import { placeHref } from '@/lib/browse';
-import { stopPrice } from '@/lib/stop-format';
-import { layout, useTheme } from '@/theme';
+import { stopMainKind, stopPrice } from '@/lib/stop-format';
+import { useTheme } from '@/theme';
 import type { Itinerary } from '@/types/itinerary';
 
-const SIDE_PANEL = 400;
-/** Height the phone bottom sheet covers, so the map keeps markers above it. */
-const SHEET_INSET = 290;
+/** Height the bottom panel covers, so the map keeps markers above it. */
+const PANEL_INSET = 330;
 
 /**
- * Walking mode: the route on a full map with the current stop in a sheet
- * (phone) or a side panel (desktop), stepping through stops one by one.
+ * Walking mode: the route on a full map, the current stop in a panel at the
+ * bottom, stepping through stops one by one.
  */
 export function MapScreen({
   itinerary,
@@ -36,10 +36,10 @@ export function MapScreen({
   const i18n = useI18n();
   const { t, format } = i18n;
   const router = useRouter();
-  const { isWide, isDesktop } = useLayout();
   const insets = useSafeAreaInsets();
 
   const { stops } = itinerary;
+  const walks = legWalkMinutes(itinerary);
   const [index, setIndex] = useState(Math.min(initialIndex, Math.max(0, stops.length - 1)));
   const [fitKey, setFitKey] = useState(0);
   const [following, setFollowing] = useState(initialIndex > 0);
@@ -67,226 +67,197 @@ export function MapScreen({
   };
 
   const back = () => router.replace(itinerary.backHref as Href);
+  const openStop = () =>
+    current && router.push(`${itinerary.backHref}/stop/${current.position}` as Href);
 
-  const map = (
-    <RouteMap
-      points={stops}
-      geometry={itinerary.geometry}
-      focusedId={following ? (current?.id ?? null) : null}
-      onSelect={(point) => goTo(stops.findIndex((stop) => stop.id === point.id))}
-      fitKey={fitKey}
-      inset={isDesktop ? undefined : { top: insets.top + 56, bottom: SHEET_INSET }}
-      style={{ flex: 1 }}
-    />
-  );
-
-  const meta = current
+  const category = current ? stopCategory(current) : undefined;
+  const kind = current ? stopMainKind(current, itinerary, i18n) : null;
+  const price = current ? stopPrice(current, i18n) : undefined;
+  const chips = current
     ? [
-        current.address,
-        current.visitMinutes ? formatHours(current.visitMinutes, i18n) : null,
-        stopPrice(current, i18n),
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : '';
-
-  const panel = current ? (
-    <View style={{ gap: theme.spacing.md }}>
-      {/* One segment per stop; the ones walked so far are filled. */}
-      <View style={{ flexDirection: 'row', gap: theme.spacing.xs }}>
-        {stops.map((stop, position) => (
-          <View
-            key={stop.id}
-            style={{
-              flex: 1,
-              height: 4,
-              borderRadius: 2,
-              backgroundColor: position <= index ? theme.colors.accent : theme.colors.border,
-            }}
-          />
-        ))}
-      </View>
-
-      <Text variant="eyebrow" color="eyebrow">
-        {format(t.route.stopCounter, { position: index + 1, total: stops.length })}
-        {current.walkMinutesFromPrevious
-          ? ` · ${format(t.route.walk, { minutes: current.walkMinutesFromPrevious })}`
-          : ''}
-      </Text>
-
-      <Pressable
-        onPress={() => router.push(placeHref(current.id))}
-        accessibilityRole="link"
-        accessibilityLabel={`${t.route.details}: ${current.name}`}
-        style={(state) => ({ opacity: state.pressed || isHovered(state) ? 0.7 : 1, gap: 2 })}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
-          <Text variant="title" style={{ flexShrink: 1 }}>
-            {current.name}
-          </Text>
-          <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
-        </View>
-        {meta ? (
-          <Text variant="caption" color="textMuted">
-            {meta}
-          </Text>
-        ) : null}
-      </Pressable>
-
-      <View
-        style={{
-          padding: theme.spacing.md,
-          borderRadius: theme.radius.md,
-          backgroundColor: theme.colors.background,
-        }}
-      >
-        <Text variant="caption" color="textMuted">
-          {next ? (
-            <>
-              {t.route.next}{' '}
-              <Text variant="caption" style={{ fontFamily: theme.fonts.semibold }}>
-                {next.name}
-              </Text>
-            </>
-          ) : (
-            t.route.lastStop
-          )}
-        </Text>
-      </View>
-
-      <View style={{ flexDirection: 'row', gap: theme.spacing.md }}>
-        <Button label={t.route.openInMaps} onPress={openInMaps} style={{ flex: 1 }} />
-        <Button
-          label={isLast ? t.route.finish : t.route.nextStop}
-          variant="outline"
-          onPress={isLast ? back : () => goTo(index + 1)}
-          style={{ flex: 1 }}
-        />
-      </View>
-    </View>
-  ) : null;
-
-  const itineraryPill = (
-    <Pressable
-      onPress={back}
-      accessibilityRole="button"
-      accessibilityLabel={t.route.backToRoute}
-      style={(state) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: theme.spacing.xs,
-        height: 44,
-        paddingHorizontal: theme.spacing.lg,
-        borderRadius: theme.radius.full,
-        backgroundColor: isHovered(state) ? theme.colors.surfaceMuted : theme.colors.surface,
-        ...theme.elevation.card,
-      })}
-    >
-      {isWide ? <Ionicons name="chevron-back" size={16} color={theme.colors.text} /> : null}
-      <Text variant="bodyStrong">{t.route.itinerary}</Text>
-    </Pressable>
-  );
-
-  const recenterButton = (
-    <IconButton icon="locate-outline" accessibilityLabel={t.route.recenter} onPress={recenter} />
-  );
-
-  if (isDesktop) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          flexDirection: 'row',
-          paddingTop: layout.headerHeight,
-          backgroundColor: theme.colors.background,
-        }}
-      >
-        <View style={{ flex: 1 }}>
-          {map}
-          <View
-            style={{
-              position: 'absolute',
-              top: theme.spacing.lg,
-              left: theme.spacing.lg,
-              right: theme.spacing.lg,
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              zIndex: 1000,
-            }}
-          >
-            {itineraryPill}
-            {recenterButton}
-          </View>
-        </View>
-        <View
-          style={{
-            width: SIDE_PANEL,
-            padding: theme.spacing['2xl'],
-            gap: theme.spacing.xl,
-            backgroundColor: theme.colors.surface,
-            borderLeftWidth: 1,
-            borderLeftColor: theme.colors.border,
-          }}
-        >
-          <View style={{ gap: 2 }}>
-            <Text variant="caption" color="textMuted">
-              {itinerary.cityName}
-            </Text>
-            <Text variant="heading">{itinerary.title}</Text>
-          </View>
-          {panel}
-        </View>
-      </View>
-    );
-  }
+        kind ? { key: 'kind', label: kind, swatch: category } : null,
+        current.visitMinutes !== undefined
+          ? { key: 'time', label: formatHours(current.visitMinutes, i18n) }
+          : null,
+        price ? { key: 'price', label: price } : null,
+      ].filter((chip): chip is { key: string; label: string; swatch?: typeof category } => !!chip)
+    : [];
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      {map}
+    <View style={{ flex: 1, backgroundColor: theme.mapColors.land }}>
+      <RouteMap
+        points={stops.map((stop) => ({ ...stop, color: stopColor(stop) }))}
+        geometry={itinerary.geometry}
+        currentId={current?.id ?? null}
+        focusedId={following ? (current?.id ?? null) : null}
+        onSelect={(point) => goTo(stops.findIndex((stop) => stop.id === point.id))}
+        fitKey={fitKey}
+        inset={{ top: insets.top + 64, bottom: PANEL_INSET }}
+        style={{ flex: 1 }}
+      />
 
       <View
         style={{
           position: 'absolute',
-          top: (isWide ? layout.headerHeight : insets.top) + theme.spacing.md,
-          left: theme.spacing.lg,
-          right: theme.spacing.lg,
+          top: insets.top + theme.spacing.lg,
+          left: theme.spacing.xl,
+          right: theme.spacing.xl,
           flexDirection: 'row',
           justifyContent: 'space-between',
           zIndex: 1000,
         }}
       >
-        {itineraryPill}
-        {recenterButton}
+        <Pressable
+          onPress={back}
+          accessibilityRole="button"
+          accessibilityLabel={t.trasa.stopList}
+          style={(state) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: theme.spacing.md,
+            height: 48,
+            paddingHorizontal: theme.spacing.lg,
+            borderWidth: theme.borders.base,
+            borderColor: theme.colors.text,
+            backgroundColor:
+              isHovered(state) || state.pressed ? theme.colors.background : theme.colors.surface,
+          })}
+        >
+          <Ionicons name="chevron-back" size={20} color={theme.colors.text} />
+          <Text variant="button">{t.trasa.stopList}</Text>
+        </Pressable>
+        <IconButton
+          icon="locate-outline"
+          size={48}
+          accessibilityLabel={t.trasa.myLocation}
+          onPress={recenter}
+        />
       </View>
 
-      <View
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          zIndex: 1000,
-          backgroundColor: theme.colors.surface,
-          borderTopLeftRadius: theme.radius.xl,
-          borderTopRightRadius: theme.radius.xl,
-          paddingHorizontal: theme.spacing.xl,
-          paddingTop: theme.spacing.md,
-          paddingBottom: Math.max(insets.bottom, theme.spacing.lg),
-          gap: theme.spacing.md,
-          ...theme.elevation.raised,
-        }}
-      >
+      {current ? (
         <View
           style={{
-            alignSelf: 'center',
-            width: 40,
-            height: 4,
-            borderRadius: 2,
-            backgroundColor: theme.colors.border,
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 1000,
+            backgroundColor: theme.colors.surface,
+            borderTopWidth: theme.borders.base,
+            borderTopColor: theme.colors.text,
+            paddingHorizontal: theme.spacing.xl,
+            paddingTop: theme.spacing.xl,
+            paddingBottom: Math.max(insets.bottom, theme.spacing.xl),
+            gap: theme.spacing.md,
           }}
-        />
-        {panel}
-      </View>
+        >
+          <SegmentedProgress
+            total={stops.length}
+            done={index}
+            currentColor={stopColor(current) ?? theme.colors.text}
+          />
+
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              marginTop: theme.spacing.xs,
+            }}
+          >
+            <Text variant="body" color="textMuted">
+              {format(t.trasa.stopOf, { position: index + 1, total: stops.length })}
+            </Text>
+            {walks.has(current.id) ? (
+              <Text variant="body" color="textMuted">
+                {format(t.trasa.minAway, { minutes: walks.get(current.id)! })}
+              </Text>
+            ) : null}
+          </View>
+
+          <Pressable
+            onPress={openStop}
+            accessibilityRole="link"
+            accessibilityLabel={format(t.trasa.openStop, { name: current.name })}
+            style={(state) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: theme.spacing.md,
+              opacity: state.pressed || isHovered(state) ? 0.7 : 1,
+            })}
+          >
+            <Text
+              style={{
+                flexShrink: 1,
+                fontFamily: theme.fonts.bold,
+                fontSize: 26,
+                lineHeight: 30,
+                letterSpacing: -0.65,
+              }}
+            >
+              {current.name}
+            </Text>
+            <Ionicons name="chevron-forward" size={24} color={theme.colors.text} />
+          </Pressable>
+
+          {current.address ? (
+            <Text variant="body" color="textMuted" style={{ marginTop: -theme.spacing.sm }}>
+              {current.address}
+            </Text>
+          ) : null}
+
+          {chips.length > 0 ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }}>
+              {chips.map((chip) => (
+                <View
+                  key={chip.key}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: theme.spacing.sm,
+                    paddingHorizontal: theme.spacing.md,
+                    minHeight: 36,
+                    borderWidth: theme.borders.base,
+                    borderColor: theme.colors.text,
+                  }}
+                >
+                  {chip.swatch ? <CategorySwatch category={chip.swatch} /> : null}
+                  <Text variant="bodyStrong">{chip.label}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          <View style={{ padding: theme.spacing.md, backgroundColor: theme.colors.background }}>
+            <Text variant="body" color="textMuted">
+              {next ? (
+                <>
+                  {t.trasa.then} <Text variant="bodyStrong">{next.name}</Text>
+                  {walks.has(next.id)
+                    ? format(t.trasa.thenWalk, { minutes: walks.get(next.id)! })
+                    : ''}
+                </>
+              ) : (
+                t.trasa.lastStop
+              )}
+            </Text>
+          </View>
+
+          <View style={{ flexDirection: 'row', gap: theme.spacing.md }}>
+            <Button
+              label={t.route.openInMaps}
+              variant="secondary"
+              onPress={openInMaps}
+              style={{ flex: 1 }}
+            />
+            <Button
+              label={isLast ? t.trasa.finish : t.trasa.imHere}
+              onPress={isLast ? back : () => goTo(index + 1)}
+              style={{ flex: 1 }}
+            />
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }

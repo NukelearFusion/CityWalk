@@ -34,6 +34,7 @@ function routeItinerary(route: GeneratedRoute, backHref: string): Itinerary {
   return {
     backHref, title: route.title, cityName: route.city.name,
     geometry: route.geometry, categoryIds: route.categoryIds,
+    walkingMinutes: route.statistics.walkingDurationMinutes,
     stops: route.stops.map(({ position, place }) => ({
       id: place.id, position, name: place.name, description: place.description,
       latitude: place.latitude, longitude: place.longitude, address: place.address,

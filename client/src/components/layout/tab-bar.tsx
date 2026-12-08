@@ -1,68 +1,77 @@
 import { Pressable, View } from 'react-native';
+import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { Text } from '@/components/ui/text';
-import { useLayout } from '@/hooks/use-layout';
 import { useI18n } from '@/i18n';
-import { useTheme } from '@/theme';
+import { layout, useTheme } from '@/theme';
 import { NavIcon } from './nav-icon';
 import { NAV_ITEMS } from './nav-items';
 
 /**
- * Bottom navigation from the mockup. On wide web screens the site header takes
- * over navigation, so the bar renders nothing there.
+ * Bottom navigation: white bar under a 2px ink rule. The active item carries a
+ * 4px blue strip on top and an ink label; AI opens its own full screen.
  */
 export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const theme = useTheme();
   const { t } = useI18n();
-  const { isWide } = useLayout();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
-
-  if (isWide) return null;
 
   return (
     <View
+      accessibilityRole="tablist"
       style={{
         flexDirection: 'row',
+        minHeight: layout.tabBar + insets.bottom,
+        paddingBottom: insets.bottom,
         backgroundColor: theme.colors.surface,
-        borderTopWidth: 1,
-        borderTopColor: theme.colors.border,
-        paddingTop: theme.spacing.sm,
-        paddingBottom: Math.max(insets.bottom, theme.spacing.sm),
+        borderTopWidth: theme.borders.base,
+        borderTopColor: theme.colors.text,
       }}
     >
       {NAV_ITEMS.map((item) => {
         const index = state.routes.findIndex((route) => route.name === item.name);
         const route = state.routes[index];
-        if (!route) return null;
+        if (!route && !item.overlay) return null;
 
-        const focused = state.index === index;
-        const color = focused ? theme.colors.accent : theme.colors.textMuted;
+        const focused = !item.overlay && state.index === index;
+        const color = focused ? theme.colors.text : theme.colors.textMuted;
+
+        const onPress = () => {
+          if (item.overlay || !route) {
+            router.push(item.href as Href);
+            return;
+          }
+          const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+          if (!focused && !event.defaultPrevented) navigateToTab(route.key);
+        };
 
         return (
           <Pressable
             key={item.name}
-            accessibilityRole="tab"
+            accessibilityRole={item.overlay ? 'button' : 'tab'}
             accessibilityState={{ selected: focused }}
             accessibilityLabel={item.label(t)}
-            onPress={() => {
-              const event = emitter.emit({
-                type: 'tabPress',
-                target: route.key,
-                canPreventDefault: true,
-              });
-              if (!focused && !event.defaultPrevented) navigateToTab(route.key);
-            }}
-            style={{ flex: 1, alignItems: 'center', gap: 2, paddingVertical: theme.spacing.xs }}
+            onPress={onPress}
+            style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 }}
           >
-            <NavIcon name={item.icon} color={color} active={focused} />
+            {focused ? (
+              <View
+                style={{
+                  position: 'absolute',
+                  top: -theme.borders.base,
+                  height: 4,
+                  width: '56%',
+                  backgroundColor: theme.colors.highlight,
+                }}
+              />
+            ) : null}
+            <NavIcon name={item.icon} color={color} />
             <Text
               variant="caption"
-              style={{
-                color,
-                fontSize: 11,
-                fontFamily: focused ? theme.fonts.semibold : theme.fonts.medium,
-              }}
+              numberOfLines={1}
+              style={{ color, fontFamily: focused ? theme.fonts.semibold : theme.fonts.medium }}
             >
               {item.label(t)}
             </Text>

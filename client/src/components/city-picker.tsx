@@ -21,29 +21,30 @@ export function CityPicker() {
   const { data } = useCities();
   const [open, setOpen] = useState(false);
 
-  const label = city ? `${city.name}, ${countryCode(city.country)}` : t.common.chooseCity;
+  const label = city ? city.name : t.common.chooseCity;
+  const accessibilityLabel = city
+    ? `${t.common.chooseCity}: ${city.name}, ${countryCode(city.country)}`
+    : t.common.chooseCity;
 
   return (
     <>
       <Pressable
         onPress={() => setOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={`${t.common.chooseCity}: ${label}`}
+        accessibilityLabel={accessibilityLabel}
         style={(state) => ({
           flexDirection: 'row',
           alignItems: 'center',
-          gap: theme.spacing.xs,
+          gap: theme.spacing.md,
           paddingHorizontal: theme.spacing.lg,
-          height: 40,
-          borderRadius: theme.radius.full,
-          backgroundColor: theme.colors.surface,
-          borderWidth: 1,
-          borderColor: isHovered(state) ? theme.colors.accent : theme.colors.border,
-          ...theme.elevation.card,
+          height: 48,
+          backgroundColor: isHovered(state) ? theme.colors.background : theme.colors.surface,
+          borderWidth: theme.borders.base,
+          borderColor: theme.colors.text,
         })}
       >
-        <Text variant="bodyStrong">{label}</Text>
-        <Ionicons name="chevron-down" size={16} color={theme.colors.text} />
+        <Text variant="bodyStrong" style={{ fontSize: 16 }}>{label}</Text>
+        <Ionicons name="chevron-down" size={18} color={theme.colors.text} />
       </Pressable>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
@@ -52,7 +53,7 @@ export function CityPicker() {
           accessibilityLabel={t.common.close}
           style={{
             flex: 1,
-            backgroundColor: 'rgba(30, 30, 28, 0.35)',
+            backgroundColor: 'rgba(26, 29, 61, 0.4)',
             alignItems: 'center',
             justifyContent: 'center',
             padding: theme.spacing.xl,
@@ -65,13 +66,13 @@ export function CityPicker() {
               width: '100%',
               maxWidth: 380,
               backgroundColor: theme.colors.surface,
-              borderRadius: theme.radius.xl,
+              borderWidth: theme.borders.base,
+              borderColor: theme.colors.text,
               padding: theme.spacing.lg,
               gap: theme.spacing.xs,
-              ...theme.elevation.raised,
             }}
           >
-            <Text variant="title" style={{ padding: theme.spacing.sm }}>
+            <Text variant="heading" style={{ padding: theme.spacing.sm }}>
               {t.common.chooseCity}
             </Text>
 
@@ -91,7 +92,7 @@ export function CityPicker() {
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     padding: theme.spacing.md,
-                    borderRadius: theme.radius.md,
+                    minHeight: 44,
                     backgroundColor:
                       active || isHovered(state) ? theme.colors.accentSoft : 'transparent',
                   })}
@@ -103,7 +104,7 @@ export function CityPicker() {
                     </Text>
                   </View>
                   {active ? (
-                    <Ionicons name="checkmark-circle" size={22} color={theme.colors.accent} />
+                    <Ionicons name="checkmark" size={22} color={theme.colors.text} />
                   ) : null}
                 </Pressable>
               );

@@ -10,12 +10,13 @@ export interface AmountSliderProps {
   accessibilityLabel: string;
 }
 
-const THUMB = 26;
+const THUMB = 30;
 
 /**
  * Single-value slider built on the responder system, which works the same for
  * a finger on a phone and a mouse in the browser — no native module needed.
  * Arrow keys / the accessibility increment action move it by one step.
+ * Ink track, square thumb.
  */
 export function AmountSlider({
   value,
@@ -40,7 +41,7 @@ export function AmountSlider({
   const onMove = (event: GestureResponderEvent) =>
     onChange(fromX(event.nativeEvent.pageX - originRef.current));
 
-  const ratio = max > 0 ? value / max : 0;
+  const ratio = max > 0 ? Math.min(1, value / max) : 0;
 
   return (
     <View
@@ -51,6 +52,7 @@ export function AmountSlider({
       onResponderGrant={onGrant}
       onResponderMove={onMove}
       accessible
+      focusable
       accessibilityRole="adjustable"
       accessibilityLabel={accessibilityLabel}
       accessibilityValue={{ min: 0, max, now: value }}
@@ -58,30 +60,21 @@ export function AmountSlider({
       onAccessibilityAction={(event) =>
         onChange(clamp(value + (event.nativeEvent.actionName === 'increment' ? step : -step)))
       }
-      style={{ height: THUMB + 12, justifyContent: 'center' }}
+      style={{ height: THUMB + 14, justifyContent: 'center' }}
     >
-      <View style={{ height: 4, borderRadius: 2, backgroundColor: theme.colors.border }}>
-        <View
-          style={{
-            width: `${ratio * 100}%`,
-            height: 4,
-            borderRadius: 2,
-            backgroundColor: theme.colors.accent,
-          }}
-        />
+      <View style={{ height: 5, backgroundColor: theme.colors.border }}>
+        <View style={{ width: `${ratio * 100}%`, height: 5, backgroundColor: theme.colors.text }} />
       </View>
       <View
         pointerEvents="none"
         style={{
           position: 'absolute',
-          left: Math.max(0, ratio * width - THUMB / 2),
+          left: Math.min(Math.max(0, ratio * width - THUMB / 2), Math.max(0, width - THUMB)),
           width: THUMB,
           height: THUMB,
-          borderRadius: THUMB / 2,
-          backgroundColor: theme.colors.cta,
-          borderWidth: 3,
-          borderColor: theme.colors.surface,
-          ...theme.elevation.card,
+          backgroundColor: theme.colors.surface,
+          borderWidth: theme.borders.marker,
+          borderColor: theme.colors.text,
         }}
       />
     </View>

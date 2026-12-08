@@ -4,28 +4,40 @@ import L from 'leaflet';
 import { ensureLeafletStyles } from './map/leaflet-styles.web';
 import { MapStatus } from '@/components/map/map-status';
 import { useLayout } from '@/hooks/use-layout';
-import { prepareRouteMap, type PreparedRouteMap } from '@/lib/map';
-import { colors } from '@/theme';
+import { prepareRouteMap, safeColor, splitPath, type PreparedRouteMap } from '@/lib/map';
+import { colors, fonts, mapColors } from '@/theme';
 import type { MapPoint, RouteMapProps } from './map/types';
 
 export type { MapPoint, RouteMapProps } from './map/types';
 type ReadyMap = Extract<PreparedRouteMap, { status: 'ready' }>;
+// OpenStreetMap raster tiles, tinted towards the design's map palette (land,
+// parks, water, white streets) by the `.trasa-tiles` filter. Raster tiles
+// cannot be recoloured exactly; a vector style would be needed for that.
 const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const EDGE = 48;
+const MARKER = 36;
+const CURRENT = 46;
+const HALO = 12;
 
-function markerIcon(point: MapPoint, focused: boolean): L.DivIcon {
-  const size = focused ? 40 : 32;
+function markerIcon(point: MapPoint, current: boolean): L.DivIcon {
+  const fill = safeColor(point.color, colors.text);
+  const size = current ? CURRENT : MARKER;
+  const outer = current ? size + HALO * 2 : size;
+  // position has already passed the integer guard and the colour the hex
+  // guard; no API text enters HTML.
+  const disc = `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${fill};
+    border:3px solid ${colors.text};box-sizing:border-box;display:flex;align-items:center;justify-content:center;
+    font:700 ${current ? 17 : 14}px ${fonts.bold},system-ui,sans-serif;color:#fff">${point.position}</div>`;
   return L.divIcon({
     className: '',
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
-    // position has already passed the integer guard; no API text enters HTML.
-    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${colors.cta};
-      border:2px solid #fff;box-sizing:border-box;display:flex;align-items:center;justify-content:center;
-      font:600 ${Math.round(size * 0.44)}px DMSans_600SemiBold,system-ui,sans-serif;color:${colors.onCta};
-      box-shadow:0 4px 12px rgba(31,40,32,0.18)">${point.position}</div>`,
+    iconSize: [outer, outer],
+    iconAnchor: [outer / 2, outer / 2],
+    html: current
+      ? `<div style="width:${outer}px;height:${outer}px;border-radius:50%;background:${fill}40;
+          display:flex;align-items:center;justify-content:center">${disc}</div>`
+      : disc,
   });
 }
 
@@ -37,7 +49,7 @@ export function RouteMap(props: RouteMapProps) {
   );
   const [attempt, setAttempt] = useState(0);
   return (
-    <View style={[{ overflow: 'hidden', backgroundColor: colors.surfaceMuted }, props.style]}>
+    <View style={[{ overflow: 'hidden', backgroundColor: mapColors.land }, props.style]}>
       {data.status !== 'ready' ? (
         <MapStatus status={data.status} />
       ) : (
@@ -79,6 +91,7 @@ function LeafletCanvas({
   data,
   interactive = true,
   focusedId = null,
+  currentId = null,
   onSelect,
   inset,
   fitKey = 0,
@@ -117,7 +130,11 @@ function LeafletCanvas({
             keyboard: interactive,
             attributionControl: true,
           });
-          L.tileLayer(TILE_URL, { attribution: ATTRIBUTION, maxZoom: 19, className: 'trasa-tiles' })
+          L.tileLayer(TILE_URL, {
+            attribution: ATTRIBUTION,
+            maxZoom: 19,
+            className: 'trasa-tiles',
+          })
             .on('load', onReady)
             .on('tileerror', onFailure)
             .addTo(map);
@@ -155,26 +172,33 @@ function LeafletCanvas({
     const layer = layerRef.current;
     if (!layer) return;
     layer.clearLayers();
-    const path = data.geometry.coordinates.map(([longitude, latitude]) =>
-      L.latLng(latitude, longitude),
+    const toLatLngs = (coordinates: [number, number][]) =>
+      coordinates.map(([longitude, latitude]) => L.latLng(latitude, longitude));
+    const { walked, ahead } = splitPath(
+      data.geometry.coordinates,
+      data.points.find((point) => point.id === currentId),
     );
-    L.polyline(path, {
-      color: colors.accent,
+    if (walked.length > 1) {
+      L.polyline(toLatLngs(walked), { color: colors.text, weight: 6, lineJoin: 'round' }).addTo(layer);
+    }
+    L.polyline(toLatLngs(ahead), {
+      color: colors.text,
       weight: 5,
-      lineCap: 'round',
-      dashArray: '1 11',
+      lineCap: 'butt',
+      dashArray: '12 9',
     }).addTo(layer);
     for (const point of data.points) {
+      const current = point.id === currentId;
       L.marker([point.latitude, point.longitude], {
-        icon: markerIcon(point, point.id === focusedId),
+        icon: markerIcon(point, current),
         title: `${point.position}. ${point.name}`,
         keyboard: true,
-        zIndexOffset: point.id === focusedId ? 1000 : 0,
+        zIndexOffset: current ? 1000 : 0,
       })
         .on('click', () => onSelectRef.current?.(point))
         .addTo(layer);
     }
-  }, [data, focusedId, mapReady]);
+  }, [data, currentId, mapReady]);
 
   useEffect(() => {
     fitRef.current = (animate) => {
@@ -206,6 +230,6 @@ function LeafletCanvas({
   }, [mapReady, focusedId, data.points]);
 
   return (
-    <View ref={containerRef} style={{ flex: 1, backgroundColor: colors.surfaceMuted, zIndex: 0 }} />
+    <View ref={containerRef} style={{ flex: 1, backgroundColor: mapColors.land, zIndex: 0 }} />
   );
 }

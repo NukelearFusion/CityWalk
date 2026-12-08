@@ -21,10 +21,10 @@ export function SearchField({ value, onChangeText, placeholder, clearLabel }: Se
         gap: theme.spacing.sm,
         height: 52,
         paddingHorizontal: theme.spacing.lg,
-        borderRadius: theme.radius.full,
+
         backgroundColor: theme.colors.surface,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
+        borderWidth: theme.borders.base,
+        borderColor: theme.colors.text,
       }}
     >
       <Ionicons name="search" size={18} color={theme.colors.accent} />

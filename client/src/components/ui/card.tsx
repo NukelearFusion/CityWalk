@@ -28,12 +28,10 @@ export function Card({
   const theme = useTheme();
 
   const base: ViewStyle = {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: selected ? 2 : 1,
-    borderColor: selected ? theme.colors.accent : theme.colors.border,
+    borderWidth: theme.borders.base,
+    borderColor: theme.colors.text,
+    backgroundColor: selected ? theme.colors.accentSoft : theme.colors.surface,
     overflow: 'hidden',
-    ...theme.elevation.card,
   };
 
   if (!onPress) {
@@ -49,7 +47,7 @@ export function Card({
       android_ripple={{ color: theme.colors.border }}
       style={(state) => [
         base,
-        isHovered(state) && !selected && { borderColor: theme.colors.textSubtle },
+        isHovered(state) && !selected && { backgroundColor: theme.colors.background },
         state.pressed && { opacity: 0.88 },
         style,
       ]}

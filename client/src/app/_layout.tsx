@@ -7,42 +7,42 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts } from 'expo-font';
-import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces';
 import {
-  DMSans_400Regular,
-  DMSans_500Medium,
-  DMSans_600SemiBold,
-  DMSans_700Bold,
-} from '@expo-google-fonts/dm-sans';
+  Onest_400Regular,
+  Onest_500Medium,
+  Onest_600SemiBold,
+  Onest_700Bold,
+} from '@expo-google-fonts/onest';
 import { GlobalStyles } from '@/components/layout/global-styles';
 import { HeaderScrollProvider } from '@/components/layout/header-scroll';
-import { SiteHeader } from '@/components/layout/site-header';
 import { CityProvider } from '@/context/city';
 import { PlanProvider } from '@/context/plan';
-import { useLayout } from '@/hooks/use-layout';
 import { I18nProvider } from '@/i18n';
-import { useTheme } from '@/theme';
+import { layout, useTheme } from '@/theme';
 
 // Text set before the fonts arrive would flash in the system face and then jump.
 void SplashScreen.preventAutoHideAsync();
 
+/** Screens whose design draws its own top bar instead of the stack header. */
+const OWN_TOP_BAR = { headerShown: false } as const;
+
 /**
  * Screens rendered by the navigator, styled from the design tokens.
  *
- * On wide web screens the site header replaces both the tab bar and the native
- * stack headers, so every page shares one piece of chrome.
+ * The app is a phone-width column; on wide web screens it stays 480px wide and
+ * centred on the paper background.
  */
 function RootNavigator() {
   const theme = useTheme();
-  const { isWide } = useLayout();
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.background, alignItems: 'center' }}>
       <StatusBar style="dark" />
       <GlobalStyles />
+      <View style={{ flex: 1, width: '100%', maxWidth: layout.maxWidth }}>
       <Stack
         screenOptions={{
-          headerShown: !isWide,
+          headerShown: true,
           headerStyle: { backgroundColor: theme.colors.background },
           headerTintColor: theme.colors.accent,
           headerTitleStyle: {
@@ -57,32 +57,35 @@ function RootNavigator() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="city/[slug]" options={{ title: '' }} />
-        <Stack.Screen name="route/[routeId]/index" options={{ title: '' }} />
+        <Stack.Screen name="route/[routeId]/index" options={OWN_TOP_BAR} />
         <Stack.Screen name="route/[routeId]/map" options={{ headerShown: false }} />
         <Stack.Screen name="route/[routeId]/stop/[position]" options={{ headerShown: false }} />
         <Stack.Screen name="place/[placeId]" options={{ headerShown: false }} />
-        <Stack.Screen name="plan/city" options={{ title: '' }} />
-        <Stack.Screen name="plan/interests" options={{ title: '' }} />
-        <Stack.Screen name="plan/budget" options={{ title: '' }} />
-        <Stack.Screen name="plan/time" options={{ title: '' }} />
-        <Stack.Screen name="plan/route/index" options={{ title: '' }} />
+        <Stack.Screen name="plan/city" options={OWN_TOP_BAR} />
+        <Stack.Screen name="plan/interests" options={OWN_TOP_BAR} />
+        <Stack.Screen name="plan/budget" options={OWN_TOP_BAR} />
+        <Stack.Screen name="plan/time" options={OWN_TOP_BAR} />
+        <Stack.Screen name="plan/route/index" options={OWN_TOP_BAR} />
         <Stack.Screen name="plan/route/map" options={{ headerShown: false }} />
         <Stack.Screen name="plan/route/stop/[position]" options={{ headerShown: false }} />
         <Stack.Screen name="auth/sign-in" options={{ title: '' }} />
         <Stack.Screen name="auth/sign-up" options={{ title: '' }} />
+        <Stack.Screen
+          name="ai"
+          options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
+        />
       </Stack>
-      {isWide ? <SiteHeader /> : null}
+      </View>
     </View>
   );
 }
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
-    Fraunces_600SemiBold,
-    DMSans_400Regular,
-    DMSans_500Medium,
-    DMSans_600SemiBold,
-    DMSans_700Bold,
+    Onest_400Regular,
+    Onest_500Medium,
+    Onest_600SemiBold,
+    Onest_700Bold,
   });
 
   // A font that fails to load must not keep the app behind the splash screen:

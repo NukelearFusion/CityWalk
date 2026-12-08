@@ -1,31 +1,44 @@
 import { useEffect } from 'react';
-import { colors } from '@/theme';
+import { categoryColors, colors, fonts, mapColors } from '@/theme';
 
 const STYLE_ID = 'trasa-global-styles';
 
 /**
- * Document-level CSS that no component can express: page background behind
- * overscroll, a scrollbar in the brand colours, a visible keyboard focus ring,
- * and the reduced-motion switch — the same set the Apex site keeps globally.
+ * Document-level CSS that no component can express: the design tokens as CSS
+ * custom properties, page background behind overscroll, the keyboard focus
+ * ring, and the reduced-motion switch.
  */
 const CSS = `
-html, body { background: ${colors.background}; }
-::selection { background: ${colors.accentSoft}; }
-::-webkit-scrollbar { width: 12px; height: 12px; }
-::-webkit-scrollbar-track { background: ${colors.background}; }
-::-webkit-scrollbar-thumb {
-  background: ${colors.border};
-  border-radius: 999px;
-  border: 3px solid ${colors.background};
+:root {
+  --paper: ${colors.background};
+  --card: ${colors.surface};
+  --ink: ${colors.text};
+  --muted: ${colors.textMuted};
+  --line: ${colors.border};
+  --sightseeing: ${categoryColors.sightseeing.color};
+  --sightseeing-tint: ${categoryColors.sightseeing.tint};
+  --food: ${categoryColors.food.color};
+  --food-tint: ${categoryColors.food.tint};
+  --going-out: ${categoryColors.entertainment.color};
+  --going-out-tint: ${categoryColors.entertainment.tint};
+  --parks: ${categoryColors.nature.color};
+  --parks-tint: ${categoryColors.nature.tint};
+  --map-land: ${mapColors.land};
+  --map-park: ${mapColors.park};
+  --map-water: ${mapColors.water};
+  --map-street: ${mapColors.street};
 }
-::-webkit-scrollbar-thumb:hover { background: ${colors.accent}; }
-.trasa-tiles { filter: saturate(0.45) sepia(0.18) hue-rotate(35deg) brightness(1.04) contrast(0.92); }
-.leaflet-container { font-family: DMSans_400Regular, system-ui, sans-serif; background: ${colors.surfaceMuted}; }
-:focus-visible { outline: 2px solid ${colors.accent}; outline-offset: 3px; border-radius: 6px; }
+html, body { background: var(--paper); }
+::selection { background: var(--sightseeing-tint); }
+.trasa-tiles { filter: grayscale(0.8) sepia(0.18) hue-rotate(45deg) brightness(1.06) contrast(0.82); }
+.leaflet-container { font-family: ${fonts.regular}, system-ui, sans-serif; background: var(--map-land); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+@keyframes trasa-run { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }
 `;

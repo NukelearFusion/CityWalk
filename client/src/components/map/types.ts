@@ -7,6 +7,8 @@ export interface MapPoint {
   name: string;
   latitude: number;
   longitude: number;
+  /** Marker fill: the stop's category colour; ink when unknown. */
+  color?: string;
 }
 
 export interface RouteMapProps {
@@ -25,4 +27,9 @@ export interface RouteMapProps {
   inset?: { top?: number; right?: number; bottom?: number; left?: number };
   /** Changing this value re-fits the whole route (the "recenter" button). */
   fitKey?: number;
+  /**
+   * Walking mode: the stop the traveller is heading to. The path up to it is
+   * drawn solid, the rest dashed, and its marker is larger with a halo.
+   */
+  currentId?: string | null;
 }

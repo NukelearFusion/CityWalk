@@ -9,6 +9,12 @@ export function stopKind(stop: ItineraryStop, itinerary: Itinerary, { t }: I18n)
   return itinerary.routeCategory ? t.categories[itinerary.routeCategory] : null;
 }
 
+/** The stop's main kind only ("Food"), for one-line labels next to a colour swatch. */
+export function stopMainKind(stop: ItineraryStop, itinerary: Itinerary, i18n: I18n): string | null {
+  const first = stop.categoryIds?.[0];
+  return first ? i18n.t.apiCategories[first] : stopKind(stop, itinerary, i18n);
+}
+
 /** "Food · 40 min"; falls back to the description when no metadata exists. */
 export function stopMeta(stop: ItineraryStop, itinerary: Itinerary, i18n: I18n): string {
   const parts = [

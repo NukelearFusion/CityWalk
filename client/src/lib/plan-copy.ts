@@ -9,7 +9,7 @@ export const BUDGET_TIERS = [
   { tier: 'MODERATE', min: 101, amount: 150 },
   { tier: 'PREMIUM', min: 251, amount: 300 },
 ] as const;
-export const BUDGET_SLIDER_MAX = 400;
+export const BUDGET_SLIDER_MAX = 300;
 export const PLANNED_ROUTE_HREF = '/plan/route' as const;
 
 export function tierFor(amount: number) {

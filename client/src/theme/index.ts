@@ -1,7 +1,10 @@
 import {
+  borders,
+  categoryColors,
   colors,
   elevation,
   fonts,
+  mapColors,
   motion,
   radius,
   spacing,
@@ -12,8 +15,11 @@ import {
 
 export interface Theme {
   colors: ColorScheme;
+  categoryColors: typeof categoryColors;
+  mapColors: typeof mapColors;
   spacing: typeof spacing;
   radius: typeof radius;
+  borders: typeof borders;
   typography: typeof typography;
   elevation: typeof elevation;
   tiles: typeof tiles;
@@ -21,14 +27,14 @@ export interface Theme {
   motion: typeof motion;
 }
 
-/**
- * The design is light only: the warm paper background is part of the brand,
- * so the app does not follow the OS dark mode.
- */
+/** The design is light only, so the app does not follow the OS dark mode. */
 const theme: Theme = {
   colors,
+  categoryColors,
+  mapColors,
   spacing,
   radius,
+  borders,
   typography,
   elevation,
   tiles,
