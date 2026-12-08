@@ -47,6 +47,12 @@ export const registerLimiter = createLimiter({
   limit: RATE_LIMITS.registerMax,
 });
 
+/** Tryb AI — every request costs a Gemini call. */
+export const aiLimiter = createLimiter({
+  windowMs: RATE_LIMITS.aiWindowMs,
+  limit: RATE_LIMITS.aiMax,
+});
+
 /** Catch-all limit applied to the whole API. */
 export const generalLimiter = createLimiter({
   windowMs: RATE_LIMITS.generalWindowMs,

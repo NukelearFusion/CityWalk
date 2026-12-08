@@ -46,6 +46,12 @@ export const RATE_LIMITS = {
   /** Registration: throttled to keep the user table from being filled by a script. */
   registerWindowMs: 60 * 60 * 1000,
   registerMax: 5,
+  /**
+   * Tryb AI: each request is a Gemini call, and the free tier has a small
+   * per-minute quota shared by every visitor.
+   */
+  aiWindowMs: 60 * 1000,
+  aiMax: 8,
   /** Catch-all limit for the rest of the API. */
   generalWindowMs: 60 * 1000,
   generalMax: 120,
