@@ -3,10 +3,11 @@ import {
 } from 'react';
 import { useGenerateRoute } from '@/api/queries';
 import {
-  createRouteGenerator, DEFAULT_GENERATOR_PREFERENCES, generationFailure,
+  createRouteGenerator, DEFAULT_GENERATOR_PREFERENCES, generationFailure, INTEREST_CATEGORY_IDS,
   regenerationRequest, restoreGeneratorPreferences, validateGenerationRequest,
   type GenerationFailure, type GenerationSnapshot, type GeneratorPreferences,
 } from '@/lib/generator';
+import { budgetAmount, DEFAULT_BUDGET_INPUT, restoreBudgetInput, type BudgetInput } from '@/lib/budget';
 import { readJson, writeJson } from '@/lib/storage';
 import type { CategoryId, GeneratedRoute, GenerateRouteRequest, WalkingIntensity } from '@/types/api';
 import { useSelectedCity } from './city';
@@ -19,7 +20,8 @@ interface PlanState {
   preferences: Omit<GenerateRouteRequest, 'excludePlaceIds'>;
   setCategoryIds: (ids: CategoryId[]) => void;
   toggleCategory: (id: CategoryId) => void;
-  setBudget: (budgetPln: number) => void;
+  budgetInput: BudgetInput;
+  setBudgetInput: (input: BudgetInput) => void;
   setMaxMinutes: (maxMinutes: number) => void;
   setWalkingIntensity: (intensity: WalkingIntensity) => void;
   plan: GeneratedRoute | null;
@@ -36,7 +38,9 @@ const PlanContext = createContext<PlanState | null>(null);
 
 export function PlanProvider({ children }: { children: ReactNode }) {
   const { city } = useSelectedCity();
-  const [preferences, setPreferences] = useState<GeneratorPreferences>(DEFAULT_GENERATOR_PREFERENCES);
+  const [preferences, setPreferences] = useState<GeneratorPreferences & { budgetInput: BudgetInput }>({
+    ...DEFAULT_GENERATOR_PREFERENCES, budgetInput: DEFAULT_BUDGET_INPUT,
+  });
   const [plan, setPlan] = useState<GeneratedRoute | null>(null);
   const [lastRequest, setLastRequest] = useState<GenerateRouteRequest | null>(null);
   const [ready, setReady] = useState(false);
@@ -50,7 +54,9 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       readJson<unknown>(PREFERENCES_KEY), readJson<GenerationSnapshot>(PLAN_KEY),
     ]).then(([savedPreferences, saved]) => {
       if (!active) return;
-      setPreferences(restoreGeneratorPreferences(savedPreferences));
+      const restored = restoreGeneratorPreferences(savedPreferences);
+      const budgetInput = restoreBudgetInput((savedPreferences as { budgetInput?: unknown } | null)?.budgetInput, restored.budgetPln);
+      setPreferences({ ...restored, budgetPln: budgetAmount(budgetInput), budgetInput });
       if (saved?.route?.geometry?.type === 'LineString' && Array.isArray(saved.route.stops) &&
         validateGenerationRequest(saved.request).length === 0) {
         setPlan(saved.route);
@@ -61,7 +67,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     return () => { active = false; };
   }, []);
 
-  const update = useCallback((patch: Partial<GeneratorPreferences>) => {
+  const update = useCallback((patch: Partial<GeneratorPreferences & { budgetInput: BudgetInput }>) => {
     if (!ready || isPending) return;
     setPreferences((current) => {
       const next = { ...current, ...patch };
@@ -87,7 +93,10 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     }
   }, [ready, runGeneration]);
 
-  const request: Omit<GenerateRouteRequest, 'excludePlaceIds'> = { ...preferences, cityId: city?.id ?? '' };
+  const request: Omit<GenerateRouteRequest, 'excludePlaceIds'> = {
+    cityId: city?.id ?? '', categoryIds: preferences.categoryIds, budgetPln: preferences.budgetPln,
+    maxMinutes: preferences.maxMinutes, walkingIntensity: preferences.walkingIntensity,
+  };
   const generate = () => submit(request);
   const regenerate = async (excludePlaceIds: string[] = []) => {
     if (!lastRequest || !plan) return false;
@@ -98,10 +107,11 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   return (
     <PlanContext.Provider value={{
       preferences: request,
-      setCategoryIds: (categoryIds) => update({ categoryIds }),
-      toggleCategory: (id) => update({ categoryIds: preferences.categoryIds.includes(id)
+      setCategoryIds: (ids) => update({ categoryIds: INTEREST_CATEGORY_IDS.filter((id) => ids.includes(id)) }),
+      toggleCategory: (id) => INTEREST_CATEGORY_IDS.some((supported) => supported === id) && update({ categoryIds: preferences.categoryIds.includes(id)
         ? preferences.categoryIds.filter((item) => item !== id) : [...preferences.categoryIds, id] }),
-      setBudget: (budgetPln) => update({ budgetPln }),
+      budgetInput: preferences.budgetInput,
+      setBudgetInput: (budgetInput) => update({ budgetInput, budgetPln: budgetAmount(budgetInput) }),
       setMaxMinutes: (maxMinutes) => update({ maxMinutes }),
       setWalkingIntensity: (walkingIntensity) => update({ walkingIntensity }),
       plan, ready, generating: isPending, failure, generate, regenerate, canRegenerate: !!lastRequest,

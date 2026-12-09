@@ -1,67 +1,85 @@
 import { Pressable, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { AmountSlider } from '@/components/plan/amount-slider';
 import { WizardLayout } from '@/components/plan/wizard-layout';
-import { Card } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
 import { usePlan } from '@/context/plan';
 import { useI18n } from '@/i18n';
-import { isHovered } from '@/lib/interaction';
-import { BUDGET_SLIDER_MAX, BUDGET_TIERS, tierFor } from '@/lib/plan-copy';
+import { BUDGET_TIERS, validBudget } from '@/lib/budget';
 import { useTheme } from '@/theme';
 
-/** Planner step 3: one whole-PLN budget per person. */
 export default function PlanBudgetStep() {
   const theme = useTheme();
-  const { t } = useI18n();
+  const { t, format } = useI18n();
   const router = useRouter();
-  const { preferences, setBudget, ready, generating } = usePlan();
-  const amount = preferences.budgetPln;
-  const valid = Number.isInteger(amount) && amount >= 0 && amount <= 100000;
+  const { preferences, budgetInput, setBudgetInput, ready, generating } = usePlan();
+  const valid = validBudget(preferences.budgetPln);
+  const disabled = !ready || generating;
 
   return (
-    <WizardLayout
-      step={3} title={t.plan.budgetTitle} subtitle={t.plan.budgetSubtitle}
+    <WizardLayout step={3} title={t.plan.budgetTitle} subtitle={t.plan.budgetSubtitle}
+      note={valid ? `${t.plan.yourBudget}: ${format(t.units.currency, { value: preferences.budgetPln })} · ${t.plan.perPerson}` : undefined}
       error={!valid ? t.plan.invalidBudget : undefined}
-      action={{ label: t.plan.continue, onPress: () => router.push('/plan/time'), disabled: !ready || !valid || generating }}
-    >
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.md }}>
-        {BUDGET_TIERS.map(({ tier, amount: tierAmount }) => {
-          const selected = valid && tierFor(amount) === tier;
-          return (
-            <Pressable
-              key={tier} onPress={() => setBudget(tierAmount)} accessibilityRole="button"
-              accessibilityState={{ selected }}
-              style={(state) => ({
-                flexBasis: '46%', flexGrow: 1, padding: theme.spacing.lg,
-                borderRadius: theme.radius.lg, borderWidth: 1.5,
-                backgroundColor: selected ? theme.colors.accent : theme.colors.surface,
-                borderColor: selected || isHovered(state) ? theme.colors.accent : theme.colors.border,
-              })}
-            >
-              <Text variant="heading" color={selected ? 'onAccent' : 'text'}>{t.plan.tiers[tier].title}</Text>
-              <Text variant="caption" color={selected ? 'onAccent' : 'textMuted'}>{t.plan.tiers[tier].range}</Text>
-            </Pressable>
-          );
-        })}
+      action={{ label: t.plan.continue, onPress: () => router.push('/plan/time'), disabled: disabled || !valid }}>
+      <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: theme.spacing.xs,
+        borderRadius: theme.radius.lg, backgroundColor: theme.colors.surfaceMuted }}>
+        {(['preset', 'custom'] as const).map((mode) => (
+          <Pressable key={mode} accessibilityRole="tab" accessibilityState={{ selected: budgetInput.mode === mode, disabled }}
+            disabled={disabled} onPress={() => setBudgetInput({ ...budgetInput, mode })}
+            style={{ flex: 1, minHeight: 44, padding: theme.spacing.sm, alignItems: 'center', justifyContent: 'center',
+              borderRadius: theme.radius.sm, backgroundColor: budgetInput.mode === mode ? theme.colors.surface : 'transparent' }}>
+            <Text variant="bodyStrong" color="text" align="center">
+              {mode === 'preset' ? t.plan.chooseRange : t.plan.enterAmount}
+            </Text>
+          </Pressable>
+        ))}
       </View>
-      <Card style={{ padding: theme.spacing.lg, gap: theme.spacing.md }}>
-        <Text variant="bodyStrong">{t.plan.customAmount}</Text>
-        <TextInput
-          value={Number.isFinite(amount) ? String(amount) : ''}
-          onChangeText={(text) => setBudget(text.trim() === '' ? NaN : Number(text))}
-          inputMode="numeric" accessibilityLabel={t.plan.customAmount}
-          editable={ready && !generating}
-          style={{ padding: theme.spacing.md, borderWidth: 1, borderRadius: theme.radius.md,
-            borderColor: valid ? theme.colors.border : theme.colors.danger,
-            color: theme.colors.text, fontFamily: theme.fonts.regular, fontSize: 20 }}
-        />
-        <Text variant="caption" color="textMuted">{t.plan.budgetHint}</Text>
-        <AmountSlider
-          value={valid ? Math.min(amount, BUDGET_SLIDER_MAX) : 0}
-          max={BUDGET_SLIDER_MAX} onChange={setBudget} accessibilityLabel={t.plan.budgetSlider}
-        />
-      </Card>
+      {budgetInput.mode === 'preset' ? (
+        <View accessibilityRole="radiogroup" style={{ borderTopWidth: 1, borderTopColor: theme.colors.border }}>
+          {BUDGET_TIERS.map(({ tier, amount }) => {
+            const selected = budgetInput.presetAmount === amount;
+            return (
+              <Pressable key={tier} onPress={() => setBudgetInput({ ...budgetInput, presetAmount: amount })}
+                disabled={disabled} accessibilityRole="radio" accessibilityLabel={`${t.plan.tiers[tier].title}, ${t.plan.tiers[tier].range}`}
+                accessibilityState={{ checked: selected, disabled }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md, minHeight: 58,
+                  paddingVertical: theme.spacing.md, borderBottomWidth: 1, borderBottomColor: theme.colors.border }}>
+                <Text variant="bodyStrong" style={{ flex: 1 }}>{t.plan.tiers[tier].title}</Text>
+                <Text variant="caption" color="textMuted">{t.plan.tiers[tier].range}</Text>
+                <View style={{ width: 22, height: 22, borderRadius: theme.radius.full, borderWidth: 1.5,
+                  borderColor: selected ? theme.colors.accent : theme.colors.textMuted,
+                  alignItems: 'center', justifyContent: 'center' }}>
+                  {selected ? <View style={{ width: 12, height: 12, borderRadius: theme.radius.full, backgroundColor: theme.colors.accent }} /> : null}
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : (
+        <View style={{ gap: theme.spacing.sm }}>
+          <Text variant="bodyStrong">{t.plan.customAmount}</Text>
+          <TextInput value={budgetInput.customText} onChangeText={(customText) => setBudgetInput({ ...budgetInput, customText })}
+            inputMode="numeric" accessibilityLabel={t.plan.customAmount} editable={!disabled}
+            style={{ minHeight: 56, padding: theme.spacing.md, borderWidth: 1.5, borderRadius: theme.radius.md,
+              borderColor: valid ? theme.colors.text : theme.colors.danger,
+              color: theme.colors.text, ...theme.typography.title }} />
+          <Text variant="caption" color="textMuted">{t.plan.budgetHint}</Text>
+        </View>
+      )}
+      <View style={{ gap: theme.spacing.sm }}>
+        <Text variant="label" color="textMuted">{t.plan.budgetAppliesTo}</Text>
+        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', padding: theme.spacing.xs, borderRadius: theme.radius.lg, backgroundColor: theme.colors.surfaceMuted }}>
+          <View accessible accessibilityRole="radio" accessibilityState={{ checked: true }} style={{ flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center',
+            borderRadius: theme.radius.sm, backgroundColor: theme.colors.surface }}>
+            <Text variant="bodyStrong">{t.plan.perPerson}</Text>
+          </View>
+          <Pressable disabled accessibilityRole="radio" accessibilityState={{ checked: false, disabled: true }}
+            accessibilityLabel={`${t.plan.wholeGroup}. ${t.plan.groupUnavailable}`}
+            style={{ flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center' }}>
+            <Text variant="bodyStrong" color="textMuted">{t.plan.wholeGroup}</Text>
+          </Pressable>
+        </View>
+        <Text variant="caption" color="textMuted">{t.plan.groupUnavailable}</Text>
+      </View>
     </WizardLayout>
   );
 }
