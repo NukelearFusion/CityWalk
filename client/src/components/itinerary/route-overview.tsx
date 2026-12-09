@@ -14,7 +14,6 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Text } from '@/components/ui/text';
 import { useLayout } from '@/hooks/use-layout';
 import { useI18n } from '@/i18n';
-import { stopTone } from '@/lib/itinerary';
 import { stopMeta, stopPrice } from '@/lib/stop-format';
 import { webStyle } from '@/lib/web-style';
 import { layout, useTheme } from '@/theme';
@@ -29,9 +28,9 @@ export interface RouteOverviewProps {
   imageUrl?: string | null;
   onStopPress?: (stop: ItineraryStop) => void;
   stats: StatItem[];
-  /** Round button left of "Start Route" (e.g. regenerate a planned route). */
-  secondary?: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void };
-  /** Extra content under the title, e.g. a save button. */
+  /** Secondary button left of "Start Route" (e.g. regenerate a planned route). */
+  secondary?: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; disabled?: boolean };
+  /** Route controls below the itinerary, e.g. exclusions and preference editing. */
   accessory?: ReactNode;
 }
 
@@ -67,7 +66,7 @@ export function RouteOverview({
       <Text variant="eyebrow" color="eyebrow">
         {eyebrow}
       </Text>
-      <Text variant={isDesktop ? 'displayXL' : 'display'}>{itinerary.title}</Text>
+      <Text variant={isDesktop ? 'displayXL' : 'title'}>{itinerary.title}</Text>
       {itinerary.categoryIds ? <CategoryBadges categoryIds={itinerary.categoryIds} /> : null}
       {imageUrl ? <Image source={{ uri: imageUrl }} accessibilityLabel={itinerary.title}
         contentFit="cover" style={{ height: PREVIEW_HEIGHT, borderRadius: theme.radius.lg }} /> : null}
@@ -76,7 +75,6 @@ export function RouteOverview({
           {summary}
         </Text>
       ) : null}
-      {accessory}
     </View>
   );
 
@@ -105,14 +103,14 @@ export function RouteOverview({
           {t.route.emptyStops}
         </Text>
       ) : (
-        stops.map((stop) => (
+        stops.map((stop, index) => (
           <StopRow
             key={stop.id}
             position={stop.position}
             name={stop.name}
             meta={stopMeta(stop, itinerary, i18n)}
             price={stopPrice(stop, i18n)}
-            tone={stopTone(stop, itinerary)}
+            last={index === stops.length - 1}
             onPress={() => onStopPress ? onStopPress(stop) : openStop(stop.position)}
           />
         ))
@@ -136,6 +134,7 @@ export function RouteOverview({
           icon={secondary.icon}
           accessibilityLabel={secondary.label}
           onPress={secondary.onPress}
+          disabled={secondary.disabled}
           variant="outline"
         />
       ) : null}
@@ -157,6 +156,7 @@ export function RouteOverview({
             {header}
             <StatsCard items={stats} />
             {itineraryList}
+            {accessory}
             {about}
           </View>
           <View
@@ -181,7 +181,7 @@ export function RouteOverview({
             paddingHorizontal: gutter,
             paddingTop: theme.spacing.md,
             paddingBottom: Math.max(insets.bottom, theme.spacing.md),
-            backgroundColor: theme.colors.surface,
+            backgroundColor: theme.colors.background,
             borderTopWidth: 1,
             borderTopColor: theme.colors.border,
           }}
@@ -191,10 +191,11 @@ export function RouteOverview({
       }
     >
       <View style={{ gap: theme.spacing.xl }}>
+        {map}
         {header}
         <StatsCard items={stats} />
-        {map}
         {itineraryList}
+        {accessory}
         {about}
       </View>
     </Page>
