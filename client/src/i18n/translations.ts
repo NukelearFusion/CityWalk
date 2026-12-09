@@ -1,5 +1,5 @@
 import type { RouteCategory } from '@/types/domain';
-import type { StopCategory } from '@/types/itinerary';
+import type { INTEREST_CATEGORY_IDS } from '@/lib/generator';
 import type { CategoryId } from '@/types/api';
 
 /**
@@ -12,7 +12,6 @@ import type { CategoryId } from '@/types/api';
  */
 
 interface InterestCopy {
-  short: string;
   /** Card title in the wizard ("Sightseeing & Culture"). */
   title: string;
   /** Card subtitle ("Landmarks, architecture, museums"). */
@@ -75,35 +74,20 @@ const en = {
     popularCaption: 'Ready-made examples',
     example: 'Example',
     emptyBody: 'No route has been published so far.',
-createTitle: 'Create your route',
-stepInterestsEmpty: 'Pick your interests',
-stepBudgetEmpty: 'Set your budget',
-stepTimeEmpty: 'Set maximum duration',
-stepIntensity: 'Walking intensity',
-result: 'Your personalized walking route',
-startWithInterest: 'Start with an interest',
   },
   interests: {
     sightseeing: {
       title: 'Culture',
 
       hint: 'Landmarks, architecture, museums',
-short: 'Sightseeing',
     },
-    food: { title: 'Food', hint: 'Local cuisine, cafés, bakeries',
-short: 'Food & Cafés' },
+    food: { title: 'Food', hint: 'Local cuisine, cafés, bakeries' },
     entertainment: {
       title: 'Entertainment',
 
       hint: 'Interactive fun, leisure, nightlife',
-short: 'Entertainment',
     },
-nature: {
-      title: 'Nature & Relaxation',
-      short: 'Nature',
-      hint: 'Parks, scenic spots, easy walks',
-    },
-  } satisfies Record<CategoryId, InterestCopy>,
+  } satisfies Record<(typeof INTEREST_CATEGORY_IDS)[number], InterestCopy>,
   explore: {
     title: 'Explore',
     subtitle: 'Browse cities and ready-made routes, or search for one.',
@@ -167,8 +151,6 @@ nature: {
     finish: 'Finish',
     backToRoute: 'Back to route',
     details: 'Stop details',
-walk: '%{minutes} min walk',
-whyTitle: "Why it's in your route",
   },
   plan: {
     stepOf: 'Step %{step} of 4 · %{stage}',
@@ -221,8 +203,6 @@ whyTitle: "Why it's in your route",
     invalidPreferences: 'Check your preferences and try again.',
     eyebrow: 'Your route · %{city}',
     change: 'Change preferences',
-noneSelected: 'Choose at least one interest category.',
-budgetSlider: 'Quick budget selection, up to 400 PLN per person',
   },
   myRoute: {
     emptyTitle: 'No route yet',
@@ -286,12 +266,6 @@ budgetSlider: 'Quick budget selection, up to 400 PLN per person',
     CULTURE: 'Culture',
     FOOD: 'Food',
   } satisfies Record<RouteCategory, string>,
-stopCategories: {
-    SIGHTSEEING: 'Sightseeing',
-    FOOD: 'Food',
-    ENTERTAINMENT: 'Entertainment',
-    NATURE: 'Nature',
-  } satisfies Record<StopCategory, string>,
 };
 
 /**
@@ -359,34 +333,23 @@ const pl: Translations = {
     popularCaption: 'Gotowe przykłady',
     example: 'Przykład',
     emptyBody: 'Nie opublikowano jeszcze żadnej trasy.',
-createTitle: 'Utwórz trasę',
-stepInterestsEmpty: 'Wybierz zainteresowania',
-stepBudgetEmpty: 'Ustal budżet',
-stepTimeEmpty: 'Ustaw maksymalny czas',
-stepIntensity: 'Intensywność spaceru',
-result: 'Twoja spersonalizowana trasa',
-startWithInterest: 'Zacznij od zainteresowania',
   },
   interests: {
     sightseeing: {
       title: 'Kultura',
 
       hint: 'Zabytki, architektura, muzea',
-short: 'Zwiedzanie',
     },
     food: {
       title: 'Jedzenie',
 
       hint: 'Kuchnia lokalna, kawiarnie, piekarnie',
-short: 'Kawiarnie',
     },
     entertainment: {
       title: 'Rozrywka',
 
       hint: 'Atrakcje, wypoczynek, życie nocne',
-short: 'Rozrywka',
     },
-nature: { title: 'Natura i relaks', short: 'Natura', hint: 'Parki, widoki, spokojne spacery' },
   },
   explore: {
     title: 'Odkrywaj',
@@ -451,8 +414,6 @@ nature: { title: 'Natura i relaks', short: 'Natura', hint: 'Parki, widoki, spoko
     finish: 'Zakończ',
     backToRoute: 'Wróć do trasy',
     details: 'Szczegóły punktu',
-walk: '%{minutes} min pieszo',
-whyTitle: 'Dlaczego jest na trasie',
   },
   plan: {
     stepOf: 'Krok %{step} z 4 · %{stage}',
@@ -505,8 +466,6 @@ whyTitle: 'Dlaczego jest na trasie',
     invalidPreferences: 'Sprawdź preferencje i spróbuj ponownie.',
     eyebrow: 'Twoja trasa · %{city}',
     change: 'Zmień preferencje',
-noneSelected: 'Wybierz co najmniej jedną kategorię zainteresowań.',
-budgetSlider: 'Szybki wybór budżetu do 400 zł na osobę',
   },
   myRoute: {
     emptyTitle: 'Brak trasy',
@@ -569,12 +528,6 @@ budgetSlider: 'Szybki wybór budżetu do 400 zł na osobę',
     ARCHITECTURE: 'Architektura',
     CULTURE: 'Kultura',
     FOOD: 'Kulinarna',
-  },
-stopCategories: {
-    SIGHTSEEING: 'Zwiedzanie',
-    FOOD: 'Jedzenie',
-    ENTERTAINMENT: 'Rozrywka',
-    NATURE: 'Natura',
   },
 };
 
