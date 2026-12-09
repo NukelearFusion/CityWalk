@@ -4,11 +4,11 @@ import { Text } from './text';
 
 export interface BadgeProps {
   label: string;
-  /** `cta` — blush fill with terracotta text ("Example"); `neutral` — muted fill. */
-  tone?: 'cta' | 'neutral';
+  /** `accent` — blush fill with terracotta text ("Example"); `neutral` — muted fill. */
+  tone?: 'accent' | 'neutral';
 }
 
-export function Badge({ label, tone = 'cta' }: BadgeProps) {
+export function Badge({ label, tone = 'accent' }: BadgeProps) {
   const theme = useTheme();
 
   return (
@@ -18,12 +18,12 @@ export function Badge({ label, tone = 'cta' }: BadgeProps) {
         paddingHorizontal: theme.spacing.sm + 2,
         paddingVertical: 3,
         borderRadius: theme.radius.full,
-        backgroundColor: tone === 'cta' ? theme.tiles.blush : theme.colors.surfaceMuted,
+        backgroundColor: tone === 'accent' ? theme.tiles.blush : theme.colors.surfaceMuted,
       }}
     >
       <Text
         variant="caption"
-        color={tone === 'cta' ? 'eyebrow' : 'textMuted'}
+        color={tone === 'accent' ? 'eyebrow' : 'text'}
         style={{ fontFamily: theme.fonts.semibold }}
       >
         {label}
