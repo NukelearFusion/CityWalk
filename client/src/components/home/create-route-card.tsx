@@ -1,150 +1,32 @@
-import { Pressable, View } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
+import { View } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { useI18n } from '@/i18n';
-import { isHovered } from '@/lib/interaction';
 import { useTheme } from '@/theme';
 
-export interface PlanStep {
-  /** Uppercase caption ("CITY"). */
-  label: string;
-  /** Current choice, or the prompt when nothing is chosen yet. */
-  value: string;
-  onPress: () => void;
-}
-
-export interface CreateRouteCardProps {
-  steps: PlanStep[];
-  onGenerate: () => void;
-  busy?: boolean;
-  disabled?: boolean;
-  /** Why the last attempt failed, shown above the button. */
-  error?: string;
-}
-
-const DOT = 28;
-
-/**
- * The green planner card from the mockup: numbered steps joined by a line,
- * ending in the result marker and the terracotta Generate button.
- */
-export function CreateRouteCard({ steps, onGenerate, busy = false, disabled = false, error }: CreateRouteCardProps) {
+/** Informational stages; the single action always starts at city selection. */
+export function CreateRouteCard({ onGenerate }: { onGenerate: () => void }) {
   const theme = useTheme();
   const { t } = useI18n();
-
-  const softWhite = 'rgba(255, 255, 255, 0.72)';
-
+  const routeLine = `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 50"><path d="M0 25 C32 -2 68 52 100 25 S168 -2 200 25 S268 52 300 25" fill="none" stroke="${theme.colors.accent}" stroke-width="2.5"/></svg>`)}`;
+  const stages = [t.home.stepCity, t.home.stepInterests, t.home.stepBudget, t.home.stepTime];
   return (
-    <View
-      style={{
-        backgroundColor: theme.colors.accent,
-        borderRadius: theme.radius.xl,
-        padding: theme.spacing.xl,
-        gap: theme.spacing.lg,
-        ...theme.elevation.raised,
-      }}
-    >
-      <Text variant="title" color="onAccent">
-        {t.home.createTitle}
-      </Text>
-
-      <View>
-        {/* The spine behind the numbered dots. */}
-        <View
-          style={{
-            position: 'absolute',
-            left: DOT / 2 - 1,
-            top: DOT / 2,
-            bottom: DOT / 2,
-            width: 2,
-            backgroundColor: 'rgba(255, 255, 255, 0.28)',
-          }}
-        />
-
-        {steps.map((step, index) => (
-          <Pressable
-            key={step.label}
-            onPress={step.onPress}
-            disabled={busy || disabled}
-            accessibilityRole="button"
-            accessibilityLabel={`${step.label}: ${step.value}`}
-            style={(state) => ({
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: theme.spacing.md,
-              paddingVertical: theme.spacing.sm,
-              borderRadius: theme.radius.md,
-              opacity: state.pressed ? 0.75 : 1,
-              backgroundColor: isHovered(state) ? 'rgba(255, 255, 255, 0.06)' : 'transparent',
-            })}
-          >
-            <View
-              style={{
-                width: DOT,
-                height: DOT,
-                borderRadius: DOT / 2,
-                backgroundColor: theme.colors.surface,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text variant="bodyStrong" color="accent" style={{ fontSize: 13 }}>
-                {index + 1}
-              </Text>
-            </View>
-
-            <View style={{ flex: 1 }}>
-              <Text variant="label" style={{ color: softWhite }}>
-                {step.label}
-              </Text>
-              <Text variant="bodyStrong" color="onAccent" numberOfLines={1}>
-                {step.value}
-              </Text>
-            </View>
-
-            <Ionicons name="chevron-forward" size={18} color={theme.colors.onAccent} />
-          </Pressable>
-        ))}
-
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: theme.spacing.md,
-            paddingVertical: theme.spacing.sm,
-          }}
-        >
-          <View
-            style={{
-              width: DOT,
-              height: DOT,
-              borderRadius: DOT / 2,
-              backgroundColor: theme.colors.cta,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Ionicons name="trending-up" size={15} color={theme.colors.onCta} />
+    <View style={{ gap: theme.spacing.lg }}>
+      <Text variant="label" color="textMuted">{t.home.howItWorks}</Text>
+      <View style={{ flexDirection: 'row', paddingVertical: theme.spacing.sm }}>
+        <Image source={{ uri: routeLine }} accessible={false} contentFit="fill"
+          style={{ position: 'absolute', top: -10, left: '12.5%', right: '12.5%', height: 50 }} />
+        {stages.map((label, index) => (
+          <View key={label} style={{ flex: 1, alignItems: 'center', gap: theme.spacing.sm }}>
+            <View style={{ width: 14, height: 14, borderRadius: theme.radius.full,
+              backgroundColor: theme.colors.accent, borderWidth: 3, borderColor: theme.colors.background }} />
+            <Text variant="label" color="textMuted">{String(index + 1).padStart(2, '0')}</Text>
+            <Text variant="bodyStrong" align="center" style={{ fontSize: 13 }}>{label}</Text>
           </View>
-          <Text variant="bodyStrong" color="onAccent" style={{ fontSize: 14 }}>
-            {t.home.result}
-          </Text>
-        </View>
+        ))}
       </View>
-
-      {error ? (
-        <Text variant="caption" color="onAccent" style={{ opacity: 0.9 }}>
-          {error}
-        </Text>
-      ) : null}
-      <Button
-        label={busy ? t.plan.generating : t.home.generate}
-        variant="cta"
-        size="lg"
-        onPress={onGenerate}
-        disabled={busy || disabled}
-      />
+      <Button label={t.home.generate} size="lg" onPress={onGenerate} />
     </View>
   );
 }
