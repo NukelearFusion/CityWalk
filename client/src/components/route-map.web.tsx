@@ -5,7 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import { MapStatus } from '@/components/map/map-status';
 import { useLayout } from '@/hooks/use-layout';
 import { prepareRouteMap, type PreparedRouteMap } from '@/lib/map';
-import { colors } from '@/theme';
+import { colors, fonts, HIT_SLOP_SIZE } from '@/theme';
 import type { MapPoint, RouteMapProps } from './map/types';
 
 export type { MapPoint, RouteMapProps } from './map/types';
@@ -16,13 +16,14 @@ const EDGE = 48;
 
 function markerIcon(point: MapPoint, focused: boolean): L.DivIcon {
   const size = focused ? 40 : 32;
+  const target = Math.max(size, HIT_SLOP_SIZE);
   return L.divIcon({
-    className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
+    className: '', iconSize: [target, target], iconAnchor: [target / 2, target / 2],
     // position has already passed the integer guard; no API text enters HTML.
-    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${colors.cta};
-      border:2px solid #fff;box-sizing:border-box;display:flex;align-items:center;justify-content:center;
-      font:600 ${Math.round(size * 0.44)}px DMSans_600SemiBold,system-ui,sans-serif;color:${colors.onCta};
-      box-shadow:0 4px 12px rgba(31,40,32,0.18)">${point.position}</div>`,
+    html: `<div style="width:${target}px;height:${target}px;display:flex;align-items:center;justify-content:center"><div style="width:${size}px;height:${size}px;border-radius:50%;background:${colors.accent};
+      border:2px solid ${colors.surface};box-sizing:border-box;display:flex;align-items:center;justify-content:center;
+      font:600 ${Math.round(size * 0.44)}px ${fonts.semibold},system-ui,sans-serif;color:${colors.onAccent};
+      box-shadow:0 4px 12px rgba(41,41,41,0.18)">${point.position}</div></div>`,
   });
 }
 
@@ -106,7 +107,7 @@ function LeafletCanvas({
     if (!layer) return;
     layer.clearLayers();
     const path = data.geometry.coordinates.map(([longitude, latitude]) => L.latLng(latitude, longitude));
-    L.polyline(path, { color: colors.accent, weight: 5, lineCap: 'round', dashArray: '1 11' }).addTo(layer);
+    L.polyline(path, { color: colors.accent, weight: 5, lineCap: 'round' }).addTo(layer);
     for (const point of data.points) {
       L.marker([point.latitude, point.longitude], {
         icon: markerIcon(point, point.id === focusedId), title: `${point.position}. ${point.name}`,
@@ -127,12 +128,23 @@ function LeafletCanvas({
       });
     };
   }, [data.bounds, inset?.top, inset?.right, inset?.bottom, inset?.left]);
-  useEffect(() => { fitRef.current(fitKey > 0); }, [fitKey, data.bounds]);
+  useEffect(() => {
+    fitRef.current(fitKey > 0);
+    // Keep provider credit above the active-route sheet, including long translations.
+    const credit = mapRef.current?.attributionControl.getContainer();
+    if (credit) credit.style.marginBottom = `${inset?.bottom ?? 0}px`;
+  }, [fitKey, data.bounds, inset?.top, inset?.right, inset?.bottom, inset?.left]);
   useEffect(() => {
     const point = data.points.find((item) => item.id === focusedId);
     const map = mapRef.current;
-    if (map && point) map.flyTo([point.latitude, point.longitude], Math.max(map.getZoom(), 16), { duration: 0.6 });
-  }, [focusedId, data.points]);
+    if (map && point) {
+      const zoom = Math.max(map.getZoom(), 16);
+      const offset = L.point(((inset?.right ?? 0) - (inset?.left ?? 0)) / 2,
+        ((inset?.bottom ?? 0) - (inset?.top ?? 0)) / 2);
+      const center = map.unproject(map.project([point.latitude, point.longitude], zoom).add(offset), zoom);
+      map.flyTo(center, zoom, { duration: 0.6 });
+    }
+  }, [focusedId, data.points, inset?.top, inset?.right, inset?.bottom, inset?.left]);
 
   return <View ref={containerRef} style={{ flex: 1, backgroundColor: colors.surfaceMuted, zIndex: 0 }} />;
 }
