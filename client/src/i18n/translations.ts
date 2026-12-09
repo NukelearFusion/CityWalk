@@ -49,13 +49,17 @@ const en = {
     seeAll: 'See all',
     chooseCity: 'Choose a city',
     close: 'Close',
+    cancel: 'Cancel',
   },
   tabs: {
     home: 'Home',
     explore: 'Explore',
-    myRoute: 'My Route',
+    myRoutes: 'My Routes',
+
     saved: 'Saved',
-  },
+
+    myRoute: 'My Route',
+},
   footer: {
     tagline: 'Walking routes built around your time and budget.',
     mapCredit: 'Map data © OpenStreetMap contributors',
@@ -138,6 +142,7 @@ const en = {
     mapTitle: 'Route map',
     stopsTitle: 'Stops',
     startRoute: 'Start Route',
+    actions: 'Route actions',
     startingPoint: 'Starting point',
     emptyStops: 'This route has no stops defined yet.',
     free: 'Free',
@@ -161,7 +166,7 @@ const en = {
     selected: '%{count} of %{total} selected',
     selectAll: 'Select all',
     continue: 'Continue',
-    budgetTitle: "What's your budget?",
+    budgetTitle: 'Budget per person',
     budgetSubtitle: 'Estimated whole PLN per person for tickets, activities and food.',
     tiers: {
       FREEISH: { title: 'Free-ish', range: '0 – 30 zł' },
@@ -174,9 +179,6 @@ const en = {
     chooseRange: 'Choose a range',
     enterAmount: 'Enter amount',
     yourBudget: 'Your budget',
-    budgetAppliesTo: 'Budget applies to',
-    wholeGroup: 'Whole group',
-    groupUnavailable: 'Whole-group budgets are unavailable. Set a budget for one person.',
     perPerson: 'Per person',
     timeTitle: 'Time and walking intensity',
     timeSubtitle: 'Set the maximum total time for walking and visits.',
@@ -187,7 +189,10 @@ const en = {
     intensities: { low: 'Low · up to 3 km', medium: 'Medium · up to 6 km', high: 'High · up to 10 km' },
     generate: 'Generate Route',
     generating: 'Building your route…',
-    regenerate: 'Generate again',
+    regenerate: 'Regenerate route',
+    regenerateTitle: 'Regenerate route?',
+    regenerateBody: 'A new route will be generated based on your preferences. Your current route will be replaced.',
+    confirmRegenerate: 'Regenerate',
     excludeCurrent: 'Avoid places in this route',
     regenerationHint: 'Regeneration uses the preferences that produced this route.',
     keepCurrent: 'Your current route is still available.',
@@ -203,26 +208,49 @@ const en = {
     invalidPreferences: 'Check your preferences and try again.',
     eyebrow: 'Your route · %{city}',
     change: 'Change preferences',
-  },
+
+    groupUnavailable: 'Whole-group budgets are unavailable. Set a budget for one person.',
+
+    wholeGroup: 'Whole group',
+
+    budgetAppliesTo: 'Budget applies to',
+},
   myRoute: {
     emptyTitle: 'No route yet',
     emptyBody: 'Build a walk from your interests and budget — it will appear here.',
     cta: 'Create your route',
   },
   saved: {
-    emptyTitle: 'Nothing saved yet',
-    emptyBody: 'Routes you save will be kept here.',
-    signedOutTitle: 'Keep the routes you like',
-    signedOutBody: 'Sign in to save planned routes and favourite ready-made ones.',
-    plansTitle: 'Your routes',
-    favoritesTitle: 'Favourite routes',
-    remove: 'Remove',
+    title: 'My Routes',
+    emptyTitle: 'No saved routes yet',
+    emptyBody: 'Generate a route, then choose Save route from its three-dot menu.',
+    localNotice: 'Saved on this device only. Routes are not synced to an account.',
     save: 'Save route',
+    saving: 'Saving…',
     savedDone: 'Saved',
-    favorite: 'Add to favourites',
-    unfavorite: 'Remove from favourites',
+    savedHere: 'Saved on this device.',
+    savedOn: 'Saved %{date}',
+    remove: 'Delete route',
+    deleteTitle: 'Delete saved route?',
+    deleteBody: '“%{title}” will be removed from this device.',
+    deleting: 'Deleting…',
+    readError: 'Could not load saved routes. Try again; existing data has not been replaced.',
+    writeError: 'Could not save your changes. Check device storage and try again.',
+
     signInToSave: 'Sign in to save',
-  },
+
+    unfavorite: 'Remove from favourites',
+
+    favorite: 'Add to favourites',
+
+    favoritesTitle: 'Favourite routes',
+
+    plansTitle: 'Your routes',
+
+    signedOutBody: 'Sign in to save planned routes and favourite ready-made ones.',
+
+    signedOutTitle: 'Keep the routes you like',
+},
   auth: {
     signInTitle: 'Welcome back',
     signInSubtitle: 'Sign in to keep the routes you like.',
@@ -242,9 +270,11 @@ const en = {
     missing: 'Fill in every field.',
     adminOnly: 'Administrator accounts sign in through the admin panel.',
     failed: 'Could not reach the server. Try again.',
-    signOut: 'Sign out',
+
     signedInAs: 'Signed in as %{name}',
-  },
+
+    signOut: 'Sign out',
+},
   units: {
     minutesShort: '%{value} min',
     hoursShort: '%{value} h',
@@ -259,7 +289,8 @@ const en = {
       many: '%{count} stops',
     },
   },
-  categories: {
+
+    categories: {
     HISTORICAL: 'Historical',
     NATURE: 'Nature',
     ARCHITECTURE: 'Architecture',
@@ -308,13 +339,17 @@ const pl: Translations = {
     seeAll: 'Zobacz wszystkie',
     chooseCity: 'Wybierz miasto',
     close: 'Zamknij',
+    cancel: 'Anuluj',
   },
   tabs: {
     home: 'Start',
     explore: 'Odkrywaj',
-    myRoute: 'Moja trasa',
+    myRoutes: 'Moje trasy',
+
     saved: 'Zapisane',
-  },
+
+    myRoute: 'Moja trasa',
+},
   footer: {
     tagline: 'Trasy spacerowe dopasowane do Twojego czasu i budżetu.',
     mapCredit: 'Dane mapy © współtwórcy OpenStreetMap',
@@ -401,6 +436,7 @@ const pl: Translations = {
     mapTitle: 'Mapa trasy',
     stopsTitle: 'Punkty',
     startRoute: 'Rozpocznij trasę',
+    actions: 'Opcje trasy',
     startingPoint: 'Punkt startowy',
     emptyStops: 'Ta trasa nie ma jeszcze zdefiniowanych punktów.',
     free: 'Bezpłatnie',
@@ -437,9 +473,6 @@ const pl: Translations = {
     chooseRange: 'Wybierz przedział',
     enterAmount: 'Wpisz kwotę',
     yourBudget: 'Twój budżet',
-    budgetAppliesTo: 'Budżet dotyczy',
-    wholeGroup: 'Cała grupa',
-    groupUnavailable: 'Budżet grupowy jest niedostępny. Ustaw kwotę dla jednej osoby.',
     perPerson: 'Na osobę',
     timeTitle: 'Czas i intensywność spaceru',
     timeSubtitle: 'Ustaw maksymalny łączny czas spaceru i zwiedzania.',
@@ -451,6 +484,9 @@ const pl: Translations = {
     generate: 'Utwórz trasę',
     generating: 'Układamy trasę…',
     regenerate: 'Wygeneruj ponownie',
+    regenerateTitle: 'Wygenerować trasę ponownie?',
+    regenerateBody: 'Nowa trasa zostanie wygenerowana według Twoich preferencji i zastąpi obecną trasę.',
+    confirmRegenerate: 'Wygeneruj ponownie',
     excludeCurrent: 'Pomiń miejsca z tej trasy',
     regenerationHint: 'Ponowne generowanie używa preferencji, dla których powstała ta trasa.',
     keepCurrent: 'Twoja obecna trasa jest nadal dostępna.',
@@ -466,26 +502,49 @@ const pl: Translations = {
     invalidPreferences: 'Sprawdź preferencje i spróbuj ponownie.',
     eyebrow: 'Twoja trasa · %{city}',
     change: 'Zmień preferencje',
-  },
+
+    groupUnavailable: 'Budżet grupowy jest niedostępny. Ustaw kwotę dla jednej osoby.',
+
+    wholeGroup: 'Cała grupa',
+
+    budgetAppliesTo: 'Budżet dotyczy',
+},
   myRoute: {
     emptyTitle: 'Brak trasy',
     emptyBody: 'Ułóż spacer według zainteresowań i budżetu — pojawi się tutaj.',
     cta: 'Utwórz trasę',
   },
   saved: {
-    emptyTitle: 'Nic jeszcze nie zapisano',
-    emptyBody: 'Tutaj znajdziesz zapisane trasy.',
-    signedOutTitle: 'Zachowaj ulubione trasy',
-    signedOutBody: 'Zaloguj się, aby zapisywać ułożone trasy i ulubione gotowe trasy.',
-    plansTitle: 'Twoje trasy',
-    favoritesTitle: 'Ulubione trasy',
-    remove: 'Usuń',
+    title: 'Moje trasy',
+    emptyTitle: 'Brak zapisanych tras',
+    emptyBody: 'Utwórz trasę, a potem wybierz Zapisz trasę w menu z trzema kropkami.',
+    localNotice: 'Trasy są zapisane tylko na tym urządzeniu i nie są synchronizowane z kontem.',
     save: 'Zapisz trasę',
+    saving: 'Zapisywanie…',
     savedDone: 'Zapisano',
-    favorite: 'Dodaj do ulubionych',
-    unfavorite: 'Usuń z ulubionych',
+    savedHere: 'Zapisano na tym urządzeniu.',
+    savedOn: 'Zapisano %{date}',
+    remove: 'Usuń trasę',
+    deleteTitle: 'Usunąć zapisaną trasę?',
+    deleteBody: 'Trasa „%{title}” zostanie usunięta z tego urządzenia.',
+    deleting: 'Usuwanie…',
+    readError: 'Nie udało się odczytać zapisanych tras. Spróbuj ponownie; dane nie zostały zastąpione.',
+    writeError: 'Nie udało się zapisać zmian. Sprawdź pamięć urządzenia i spróbuj ponownie.',
+
     signInToSave: 'Zaloguj się, aby zapisać',
-  },
+
+    unfavorite: 'Usuń z ulubionych',
+
+    favorite: 'Dodaj do ulubionych',
+
+    favoritesTitle: 'Ulubione trasy',
+
+    plansTitle: 'Twoje trasy',
+
+    signedOutBody: 'Zaloguj się, aby zapisywać ułożone trasy i ulubione gotowe trasy.',
+
+    signedOutTitle: 'Zachowaj ulubione trasy',
+},
   auth: {
     signInTitle: 'Witaj ponownie',
     signInSubtitle: 'Zaloguj się, aby zachować ulubione trasy.',
@@ -505,9 +564,11 @@ const pl: Translations = {
     missing: 'Wypełnij wszystkie pola.',
     adminOnly: 'Konta administratorów logują się w panelu administracyjnym.',
     failed: 'Brak połączenia z serwerem. Spróbuj ponownie.',
-    signOut: 'Wyloguj się',
+
     signedInAs: 'Zalogowano jako %{name}',
-  },
+
+    signOut: 'Wyloguj się',
+},
   units: {
     minutesShort: '%{value} min',
     hoursShort: '%{value} h',
@@ -522,7 +583,8 @@ const pl: Translations = {
       many: '%{count} punktów',
     },
   },
-  categories: {
+
+    categories: {
     HISTORICAL: 'Historyczna',
     NATURE: 'Przyroda',
     ARCHITECTURE: 'Architektura',
