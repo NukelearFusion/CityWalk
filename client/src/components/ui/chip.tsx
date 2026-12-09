@@ -1,11 +1,11 @@
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { isHovered } from '@/lib/interaction';
-import { useTheme } from '@/theme';
+import { HIT_SLOP_SIZE, useTheme } from '@/theme';
 import { Text } from './text';
 
 export interface ChipProps {
   label: string;
-  /** Green fill — the active option in a filter group. */
+  /** Accent fill — the active option in a filter group. */
   selected?: boolean;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
@@ -16,6 +16,8 @@ export function Chip({ label, selected = false, onPress, style }: ChipProps) {
   const theme = useTheme();
 
   const container: ViewStyle = {
+    minHeight: HIT_SLOP_SIZE,
+    justifyContent: 'center',
     paddingHorizontal: theme.spacing.lg,
     paddingVertical: theme.spacing.sm + 2,
     borderRadius: theme.radius.full,
