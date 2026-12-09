@@ -35,11 +35,11 @@ export const radius = {
  * fonts, so the variants below never set it.
  */
 export const fonts = {
-  display: 'Fraunces_600SemiBold',
-  regular: 'DMSans_400Regular',
-  medium: 'DMSans_500Medium',
-  semibold: 'DMSans_600SemiBold',
-  bold: 'DMSans_700Bold',
+  display: 'Nunito_800ExtraBold',
+  regular: 'Manrope_400Regular',
+  medium: 'Manrope_500Medium',
+  semibold: 'Manrope_600SemiBold',
+  bold: 'Manrope_700Bold',
 } as const;
 
 interface TypeStyle {
