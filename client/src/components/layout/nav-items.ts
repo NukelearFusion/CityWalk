@@ -1,11 +1,11 @@
 import type { Translations } from '@/i18n';
 
-export type NavIcon = 'home' | 'explore' | 'route' | 'saved';
+export type NavIcon = 'home' | 'explore' | 'route';
 
 export interface NavItem {
   /** Tab route name inside `app/(tabs)`. */
-  name: 'index' | 'explore' | 'my-route' | 'saved';
-  href: '/' | '/explore' | '/my-route' | '/saved';
+  name: 'index' | 'explore' | 'my-route';
+  href: '/' | '/explore' | '/my-route';
   icon: NavIcon;
   label: (t: Translations) => string;
 }
@@ -14,8 +14,7 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { name: 'index', href: '/', icon: 'home', label: (t) => t.tabs.home },
   { name: 'explore', href: '/explore', icon: 'explore', label: (t) => t.tabs.explore },
-  { name: 'my-route', href: '/my-route', icon: 'route', label: (t) => t.tabs.myRoute },
-  { name: 'saved', href: '/saved', icon: 'saved', label: (t) => t.tabs.saved },
+  { name: 'my-route', href: '/my-route', icon: 'route', label: (t) => t.tabs.myRoutes },
 ];
 
 /** Whether a pathname belongs to a nav item: "/" only matches exactly. */

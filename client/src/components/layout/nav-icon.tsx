@@ -9,7 +9,7 @@ export interface NavIconProps {
   active?: boolean;
 }
 
-/** Tab icons from the mockup: house, compass, winding path, bookmark. */
+/** Tab icons from the mockup: house, compass and winding path. */
 export function NavIcon({ name, color, size = 24, active = false }: NavIconProps) {
   switch (name) {
     case 'home':
@@ -18,7 +18,5 @@ export function NavIcon({ name, color, size = 24, active = false }: NavIconProps
       return <Ionicons name={active ? 'compass' : 'compass-outline'} size={size} color={color} />;
     case 'route':
       return <MaterialCommunityIcons name="map-marker-path" size={size} color={color} />;
-    case 'saved':
-      return <Ionicons name={active ? 'bookmark' : 'bookmark-outline'} size={size} color={color} />;
   }
 }

@@ -16,7 +16,6 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" />
       <Tabs.Screen name="explore" />
       <Tabs.Screen name="my-route" />
-      <Tabs.Screen name="saved" />
     </Tabs>
   );
 }
