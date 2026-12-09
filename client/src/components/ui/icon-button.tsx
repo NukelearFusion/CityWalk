@@ -9,6 +9,7 @@ export interface IconButtonProps {
   accessibilityLabel: string;
   /** `surface` — white disc floating over content; `outline` — ringed, on a bar. */
   variant?: 'surface' | 'outline';
+  disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -18,6 +19,7 @@ export function IconButton({
   accessibilityLabel,
   variant = 'surface',
   style,
+  disabled = false,
 }: IconButtonProps) {
   const theme = useTheme();
   const size = variant === 'outline' ? 52 : HIT_SLOP_SIZE;
@@ -25,13 +27,16 @@ export function IconButton({
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
+      accessibilityState={{ disabled }}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       style={(state) => [
         {
+          opacity: disabled ? 0.45 : 1,
           width: size,
           height: size,
-          borderRadius: theme.radius.full,
+          borderRadius: variant === 'outline' ? theme.radius.md : theme.radius.full,
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor:
