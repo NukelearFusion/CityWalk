@@ -8,11 +8,10 @@ export interface ButtonProps {
   label: string;
   onPress: () => void;
   /**
-   * `primary` — forest green, the default action.
-   * `cta` — terracotta, the single headline action of a screen.
+   * `primary` — brand red, the default action.
    * `outline` — secondary action next to a primary one.
    */
-  variant?: 'primary' | 'cta' | 'outline';
+  variant?: 'primary' | 'outline';
   size?: 'md' | 'lg';
   icon?: keyof typeof Ionicons.glyphMap;
   disabled?: boolean;
@@ -37,11 +36,10 @@ export function Button({
       active: colors.accentPressed,
       fg: 'onAccent' as const,
     },
-    cta: { bg: colors.cta, active: colors.ctaPressed, fg: 'onCta' as const },
     outline: {
       bg: colors.surface,
       active: colors.accentSoft,
-      fg: 'accent' as const,
+      fg: 'text' as const,
     },
   }[variant];
 
@@ -58,12 +56,12 @@ export function Button({
         {
           minHeight: size === 'lg' ? 56 : 52,
           paddingHorizontal: theme.spacing['2xl'],
-          borderRadius: theme.radius.full,
+          borderRadius: theme.radius.md,
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: state.pressed || isHovered(state) ? palette.active : palette.bg,
           borderWidth: variant === 'outline' ? 1.5 : 0,
-          borderColor: colors.accent,
+          borderColor: colors.text,
           opacity: disabled ? 0.45 : 1,
         },
         style,
