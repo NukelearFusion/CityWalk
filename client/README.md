@@ -51,7 +51,7 @@ src/
 
 ### Zasady, które trzymają projekt w ryzach
 
-- **Żaden ekran nie zawiera na sztywno koloru ani wartości w pikselach.** Wszystko pochodzi z `src/theme/tokens.ts`, dzięki czemu odstępy i kontrasty są spójne, a tryb ciemny działa bez dodatkowej pracy.
+- **Żaden ekran nie zawiera na sztywno koloru ani wartości w pikselach.** Wszystko pochodzi z `src/theme/tokens.ts`, dzięki czemu odstępy i kontrasty są spójne. Zatwierdzony projekt używa jasnego motywu.
 - **Teksty nie są wpisywane w komponentach.** Katalog `src/i18n` wymusza komplet kluczy w każdym języku — brakujące tłumaczenie to błąd kompilacji, a nie pusta etykieta w aplikacji.
 - **Ekrany nie wiedzą, skąd pochodzą dane.** Korzystają z hooków w `src/api/queries.ts`; podmiana danych testowych na prawdziwe API nie wymaga zmian w żadnym ekranie.
 
@@ -67,7 +67,7 @@ Netlify Deploy Preview używa `client/` jako katalogu bazowego, eksportuje web d
 
 Zależności Expo aktualizuj razem przez `npx expo install --fix`, a następnie `npx expo-doctor`. Samo `npm install expo@latest` nie aktualizuje pozostałych pakietów SDK. Po zgodnych poprawkach `npm audit fix` pozostają trzy zgłoszenia moderate w łańcuchu Expo → fingerprint → minimatch. Obecna propozycja `npm audit fix --force` cofa Expo do SDK 52 i nie jest zgodną poprawką dla tego projektu.
 
-`src/api/client.ts` zwraca typy transportowe. Przeglądanie tras korzysta bezpośrednio z wygenerowanych typów; `presentation.ts` zachowuje tylko adapter miast. Generator używa bezpośrednio `GenerateRouteRequest` i `GeneratedRoute`: 1–4 kategorie, całkowity budżet 0–100000 PLN na osobę, 30–720 minut i intensywność low/medium/high. „Wygeneruj ponownie” używa ostatnich udanych preferencji i opcjonalnie wyklucza obecne miejsca przez `excludePlaceIds`. Niepowodzenie zachowuje obecną trasę. Preferencje i ostatni wynik są przechowywane lokalnie pod nowymi kluczami v2; stare struktury planera nie są odczytywane. Szczegóły miejsca są niezależne od trasy: `/place/{placeId}` wywołuje `GET /places/{placeId}`. Lista punktów i mapa korzystają z miejsc osadzonych w trasie, bez osobnych zapytań dla każdego punktu. Filtry poza `cityId` działają lokalnie. Brakujące w kontrakcie liczniki miast i daty publikacji nie są wymyślane. Stare sesje cookie, zapisane trasy i ulubione są jawnie niepodłączone w fazie 1. `setAccessToken(token)` ustawia token Bearer wyłącznie w pamięci; pełne logowanie i odświeżanie sesji pozostają poza zakresem.
+`src/api/client.ts` zwraca typy transportowe. Przeglądanie tras korzysta bezpośrednio z wygenerowanych typów; `presentation.ts` zachowuje tylko adapter miast. Generator używa bezpośrednio `GenerateRouteRequest` i `GeneratedRoute`: kontrakt dopuszcza 1–4 kategorie, całkowity budżet 0–100000 PLN na osobę, 30–720 minut i intensywność low/medium/high. „Wygeneruj ponownie” używa ostatnich udanych preferencji i opcjonalnie wyklucza obecne miejsca przez `excludePlaceIds`. Niepowodzenie zachowuje obecną trasę. Preferencje i ostatni wynik są przechowywane lokalnie pod nowymi kluczami v2; stare struktury planera nie są odczytywane. Szczegóły miejsca są niezależne od trasy: `/place/{placeId}` wywołuje `GET /places/{placeId}`. Lista punktów i mapa korzystają z miejsc osadzonych w trasie, bez osobnych zapytań dla każdego punktu. Filtry poza `cityId` działają lokalnie. Brakujące w kontrakcie liczniki miast i daty publikacji nie są wymyślane. Stare sesje cookie, zapisane trasy i ulubione są jawnie niepodłączone w fazie 1. `setAccessToken(token)` ustawia token Bearer wyłącznie w pamięci; pełne logowanie i odświeżanie sesji pozostają poza zakresem.
 
 Podgląd w przeglądarce (`npm run web`) działa na porcie 8081, więc ten adres musi być dodany do `CORS_ORIGINS` w `server/apps/api/.env`.
 
@@ -101,3 +101,16 @@ eas build --platform ios                         # wymaga konta Apple Developer
 ```
 
 Ustaw także `EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN` w środowisku EAS używanym przez dany profil. Nie zapisuj wartości tokenu w `eas.json`. Profil `development` ma włączone API mock; `development-simulator` dziedziczy ten profil. Nie wykonuj builda do Expo Go — wymagany jest własny development client.
+
+
+## Redesign Trasa (2026-12-07)
+
+Aktualnym źródłem wyglądu jest `../docs/Poznań Route Planner.html`; specyfikacje z października są historyczne. Aplikacja używa Nunito 800 dla nagłówków i Manrope 400/500/600/700 dla interfejsu. Importy fontów wskazują konkretne pliki wag, żeby eksport nie zawierał całych rodzin. Kolory, typografia, odstępy i promienie pozostają w jednym `src/theme/tokens.ts`. Kolor tekstu pomocniczego jest lekko przyciemniony do `#74716B`, aby zachować kontrast AA na tle papieru.
+
+Home otwiera generator wyłącznie od wyboru miasta. Etapy „How it works” są informacyjne. Kreator udostępnia Culture (`sightseeing`), Food i Entertainment oraz „Select all”; `nature` pozostaje poprawnym identyfikatorem w kontrakcie i istniejących danych, ale nie jest opcją kreatora ani filtra odkrywania. Odtwarzanie preferencji usuwa wycofane wybory z kreatora, a historia udanej generacji nadal umożliwia regenerację poprzedniej trasy.
+
+Budżet ma rozłączne tryby przedziałów i wpisanej kwoty, z zachowaniem obu szkiców przy nawigacji. Tylko aktywna kwota trafia do `budgetPln`; metadane interfejsu nie są wysyłane. Presety zachowują kwoty 0/100/150/300 PLN. API obsługuje wyłącznie budżet na osobę. „Whole group” jest widoczne jako niedostępne z wyjaśnieniem; aplikacja nie wymyśla liczby osób ani reguły przeliczenia. Czas pozostaje wymagany zgodnie z kontraktem, pomimo opcjonalnego czasu w prototypie.
+
+Szczegóły miejsca i punktu trasy współdzielą prezentację. Lista punktów jest ciągłą osią trasy, uporządkowaną według `position`. Mapbox i Leaflet nadal rysują wyłącznie geometrię API; położenie arkusza uwzględnia rzeczywistą wysokość treści, a atrybucja jest widoczna nad arkuszem.
+
+Wyniki audytu, testów oraz ograniczenia: [frontend redesign verification](../docs/integration/frontend-redesign.md).
