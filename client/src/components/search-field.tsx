@@ -33,7 +33,7 @@ export function SearchField({ value, onChangeText, placeholder, clearLabel }: Se
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor={theme.colors.textSubtle}
+        placeholderTextColor={theme.colors.textMuted}
         autoCorrect={false}
         autoCapitalize="none"
         returnKeyType="search"
@@ -55,7 +55,7 @@ export function SearchField({ value, onChangeText, placeholder, clearLabel }: Se
           accessibilityLabel={clearLabel}
           hitSlop={theme.spacing.md}
         >
-          <Ionicons name="close-circle" size={18} color={theme.colors.textSubtle} />
+          <Ionicons name="close-circle" size={18} color={theme.colors.textMuted} />
         </Pressable>
       ) : null}
     </View>

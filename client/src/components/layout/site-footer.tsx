@@ -44,7 +44,7 @@ export function SiteFooter() {
         ))}
       </View>
 
-      <Text variant="caption" color="textSubtle">
+      <Text variant="caption" color="textMuted">
         {t.footer.mapCredit}
       </Text>
     </View>
