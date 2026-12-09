@@ -108,7 +108,7 @@ export function RouteOverview({
             key={stop.id}
             position={stop.position}
             name={stop.name}
-            meta={stopMeta(stop, itinerary, i18n)}
+            meta={stopMeta(stop, i18n)}
             price={stopPrice(stop, i18n)}
             last={index === stops.length - 1}
             onPress={() => onStopPress ? onStopPress(stop) : openStop(stop.position)}

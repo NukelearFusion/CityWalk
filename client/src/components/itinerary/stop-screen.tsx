@@ -86,7 +86,7 @@ export function StopScreen({ itinerary, position }: { itinerary: Itinerary; posi
   const back = () => router.replace(itinerary.backHref as Href);
   if (!stop) return <Page edgeTop><EmptyState icon="help-circle-outline" title={t.common.notFoundTitle}
     body={t.common.notFoundBody} action={{ label: t.route.backToRoute, onPress: back }} /></Page>;
-  const kind = stopKind(stop, itinerary, i18n);
+  const kind = stopKind(stop, i18n);
   return <PlaceDetails stop={stop} back={back} backLabel={t.route.backToRoute} showPlaceLink
     eyebrow={[format(t.route.stopCounter, { position, total: itinerary.stops.length }), kind].filter(Boolean).join(' · ')} />;
 }
