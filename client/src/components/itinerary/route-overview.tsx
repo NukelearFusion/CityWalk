@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { CategoryBadges } from '@/components/category-badges';
 import { Page } from '@/components/layout/page';
@@ -10,7 +9,6 @@ import { RouteMap } from '@/components/route-map';
 import { StatsCard, type StatItem } from '@/components/route/stats-card';
 import { StopRow } from '@/components/route/stop-row';
 import { Button } from '@/components/ui/button';
-import { IconButton } from '@/components/ui/icon-button';
 import { Text } from '@/components/ui/text';
 import { useLayout } from '@/hooks/use-layout';
 import { useI18n } from '@/i18n';
@@ -28,8 +26,8 @@ export interface RouteOverviewProps {
   imageUrl?: string | null;
   onStopPress?: (stop: ItineraryStop) => void;
   stats: StatItem[];
-  /** Secondary button left of "Start Route" (e.g. regenerate a planned route). */
-  secondary?: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; disabled?: boolean };
+  /** Overflow menu next to the route heading. */
+  headerActions?: ReactNode;
   /** Route controls below the itinerary, e.g. exclusions and preference editing. */
   accessory?: ReactNode;
 }
@@ -46,7 +44,7 @@ export function RouteOverview({
   imageUrl,
   onStopPress,
   stats,
-  secondary,
+  headerActions,
   accessory,
 }: RouteOverviewProps) {
   const theme = useTheme();
@@ -63,9 +61,10 @@ export function RouteOverview({
 
   const header = (
     <View style={{ gap: theme.spacing.sm }}>
-      <Text variant="eyebrow" color="eyebrow">
-        {eyebrow}
-      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.md }}>
+        <Text variant="eyebrow" color="eyebrow" style={{ flex: 1 }}>{eyebrow}</Text>
+        {headerActions}
+      </View>
       <Text variant={isDesktop ? 'displayXL' : 'title'}>{itinerary.title}</Text>
       {itinerary.categoryIds ? <CategoryBadges categoryIds={itinerary.categoryIds} /> : null}
       {imageUrl ? <Image source={{ uri: imageUrl }} accessibilityLabel={itinerary.title}
@@ -129,15 +128,6 @@ export function RouteOverview({
 
   const actions = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
-      {secondary ? (
-        <IconButton
-          icon={secondary.icon}
-          accessibilityLabel={secondary.label}
-          onPress={secondary.onPress}
-          disabled={secondary.disabled}
-          variant="outline"
-        />
-      ) : null}
       <Button
         label={t.route.startRoute}
         size="lg"

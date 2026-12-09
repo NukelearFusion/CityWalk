@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Switch, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { RouteActions } from '@/components/route/route-actions';
 import { RouteOverview } from '@/components/itinerary/route-overview';
 import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
@@ -13,10 +14,10 @@ import { itineraryFromGeneratedRoute } from '@/lib/browse';
 import { generationErrorMessage } from '@/lib/plan-copy';
 import { useTheme } from '@/theme';
 import type { Itinerary } from '@/types/itinerary';
-import type { GeneratedRoute } from '@/types/api';
+import type { ViewableRoute } from '@/lib/saved-routes';
 
 export function PlannedRouteGate({ children }: {
-  children: (plan: GeneratedRoute, itinerary: Itinerary) => ReactNode;
+  children: (plan: ViewableRoute, itinerary: Itinerary) => ReactNode;
 }) {
   const { t } = useI18n();
   const router = useRouter();
@@ -39,7 +40,7 @@ export function PlannedRouteOverview() {
   const { t, format } = i18n;
   const theme = useTheme();
   const router = useRouter();
-  const { regenerate, generating, failure, canRegenerate } = usePlan();
+  const { regenerate, generating, failure, canRegenerate, generationRequest } = usePlan();
   const [excludeCurrent, setExcludeCurrent] = useState(true);
 
   return (
@@ -48,9 +49,11 @@ export function PlannedRouteOverview() {
         <RouteOverview
           itinerary={itinerary}
           eyebrow={format(t.plan.eyebrow, { city: plan.city.name })}
-          secondary={canRegenerate ? { icon: 'refresh', label: generating ? t.plan.generating : t.plan.regenerate,
-            disabled: generating, onPress: () => void regenerate(excludeCurrent ? plan.stops.map(({ place }) => place.id) : []),
-          } : undefined}
+          headerActions={<RouteActions route={plan} request={generationRequest} busy={generating}
+            onRegenerate={canRegenerate ? () => regenerate(excludeCurrent ? plan.stops.map(({ place }) => place.id) : []) : undefined} />}
+          summary={'shortDescription' in plan ? plan.shortDescription : undefined}
+          description={'description' in plan ? plan.description : undefined}
+          imageUrl={'imageUrl' in plan ? plan.imageUrl : undefined}
           stats={[
             { value: formatDuration(plan.statistics.totalDurationMinutes, i18n), label: t.route.statDuration },
             { value: formatDistance(plan.statistics.distanceMeters, i18n), label: t.route.statWalking },
@@ -66,7 +69,7 @@ export function PlannedRouteOverview() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
                     <Switch value={excludeCurrent} onValueChange={setExcludeCurrent} disabled={generating}
                       accessibilityLabel={t.plan.excludeCurrent}
-                      trackColor={{ true: theme.colors.accent, false: theme.colors.border }}
+                      trackColor={{ true: theme.colors.success, false: theme.colors.border }}
                       thumbColor={theme.colors.surface} />
                     <Text variant="body" style={{ flexShrink: 1 }}>{t.plan.excludeCurrent}</Text>
                   </View>
