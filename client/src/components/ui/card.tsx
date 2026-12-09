@@ -8,7 +8,7 @@ export interface CardProps {
   onPress?: () => void;
   /** Accessibility label, required whenever the card is interactive. */
   accessibilityLabel?: string;
-  /** Green outline used for selected options in the plan wizard. */
+  /** Brand outline used for selected options in the plan wizard. */
   selected?: boolean;
   style?: StyleProp<ViewStyle>;
 }
@@ -33,7 +33,6 @@ export function Card({
     borderWidth: selected ? 2 : 1,
     borderColor: selected ? theme.colors.accent : theme.colors.border,
     overflow: 'hidden',
-    ...theme.elevation.card,
   };
 
   if (!onPress) {
@@ -49,7 +48,7 @@ export function Card({
       android_ripple={{ color: theme.colors.border }}
       style={(state) => [
         base,
-        isHovered(state) && !selected && { borderColor: theme.colors.textSubtle },
+        isHovered(state) && !selected && { borderColor: theme.colors.textMuted },
         state.pressed && { opacity: 0.88 },
         style,
       ]}
