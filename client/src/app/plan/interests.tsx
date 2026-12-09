@@ -1,83 +1,58 @@
-import { View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { WizardLayout } from '@/components/plan/wizard-layout';
-import { Card } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
-import { Tile } from '@/components/ui/tile';
 import { usePlan } from '@/context/plan';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme';
-import { CATEGORY_IDS } from '@/lib/generator';
-import { categoryTone } from '@/lib/tone';
+import { INTEREST_CATEGORY_IDS } from '@/lib/generator';
 
-const CHECK = 30;
+const ICONS = { sightseeing: 'library-outline', food: 'restaurant-outline', entertainment: 'ticket-outline' } as const;
 
-/** Planner step 2: interests, as many as the traveller likes (mockup "Preferences"). */
 export default function PlanInterestsStep() {
   const theme = useTheme();
+  const { width } = useWindowDimensions();
   const { t, format } = useI18n();
   const router = useRouter();
-  const { preferences, toggleCategory, ready, generating } = usePlan();
-  const chosen = preferences.categoryIds;
-
-  const note =
-    chosen.length === 0
-      ? t.plan.noneSelected
-      : format(t.plan.selected, {
-          count: chosen.length,
-          list: chosen.map((interest) => t.interests[interest].short).join(', '),
-        });
+  const { preferences, toggleCategory, setCategoryIds, ready, generating } = usePlan();
+  const chosen = preferences.categoryIds.filter((id) => INTEREST_CATEGORY_IDS.some((supported) => supported === id));
+  const disabled = !ready || generating;
 
   return (
-    <WizardLayout
-      step={2}
-      title={t.plan.interestsTitle}
-      subtitle={t.plan.interestsSubtitle}
-      note={note}
+    <WizardLayout step={2} title={t.plan.interestsTitle} subtitle={t.plan.interestsSubtitle}
+      subtitleAction={<Pressable onPress={() => setCategoryIds([...INTEREST_CATEGORY_IDS])} disabled={disabled}
+        accessibilityRole="button" accessibilityState={{ disabled }}
+        style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Text variant="bodyStrong" color="accent">{t.plan.selectAll}</Text>
+      </Pressable>}
+      note={format(t.plan.selected, { count: chosen.length, total: INTEREST_CATEGORY_IDS.length })}
       action={{ label: t.plan.continue, onPress: () => router.push('/plan/budget'),
-        disabled: !ready || chosen.length === 0 || generating }}
-    >
-      <View style={{ gap: theme.spacing.md }}>
-        {CATEGORY_IDS.map((interest) => {
+        disabled: disabled || chosen.length === 0 }}>
+      <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border }}>
+        {INTEREST_CATEGORY_IDS.map((interest) => {
           const selected = chosen.includes(interest);
           return (
-            <Card
-              key={interest}
-              selected={selected}
-              onPress={() => toggleCategory(interest)}
-              accessibilityLabel={t.interests[interest].title}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: theme.spacing.lg,
-                padding: theme.spacing.md,
-              }}
-            >
-              <Tile tone={categoryTone(interest)} size={56} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text variant="heading">{t.interests[interest].title}</Text>
-                <Text variant="caption" color="textMuted">
-                  {t.interests[interest].hint}
-                </Text>
+            <Pressable key={interest} onPress={() => toggleCategory(interest)} disabled={disabled}
+              accessibilityRole="checkbox" accessibilityLabel={t.interests[interest].title}
+              accessibilityState={{ checked: selected, disabled }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.lg,
+                paddingVertical: theme.spacing.xl, paddingHorizontal: theme.spacing.md,
+                borderBottomWidth: 1, borderBottomColor: theme.colors.border,
+                borderLeftWidth: 4, borderLeftColor: selected ? theme.colors.accent : 'transparent',
+                backgroundColor: selected ? theme.colors.surface : 'transparent' }}>
+              <Ionicons name={ICONS[interest]} size={28} color={theme.colors.accent} />
+              <View style={{ flex: 1, gap: theme.spacing.xs }}>
+                <Text variant={width < 360 ? 'sectionTitle' : 'categoryTitle'}>{t.interests[interest].title}</Text>
+                <Text variant="caption" color="textMuted">{t.interests[interest].hint}</Text>
               </View>
-              <View
-                style={{
-                  width: CHECK,
-                  height: CHECK,
-                  borderRadius: CHECK / 2,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: selected ? theme.colors.accent : 'transparent',
-                  borderWidth: selected ? 0 : 1.5,
-                  borderColor: theme.colors.border,
-                }}
-              >
-                {selected ? (
-                  <Ionicons name="checkmark" size={18} color={theme.colors.onAccent} />
-                ) : null}
+              <View style={{ width: 24, height: 24, borderRadius: theme.radius.sm,
+                alignItems: 'center', justifyContent: 'center', borderWidth: 1.5,
+                backgroundColor: selected ? theme.colors.accent : 'transparent',
+                borderColor: selected ? theme.colors.accent : theme.colors.text }}>
+                {selected ? <Ionicons name="checkmark" size={18} color={theme.colors.onAccent} /> : null}
               </View>
-            </Card>
+            </Pressable>
           );
         })}
       </View>
