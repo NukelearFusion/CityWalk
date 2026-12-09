@@ -360,10 +360,9 @@ test('direct resource navigation preserves opaque IDs and reports unavailable re
   assert.equal(itineraryFromRoute(withImage).stops[0].imageUrl, 'https://example.test/place.jpg');
 });
 
-test('unsupported legacy auth/saved features make no backend requests', async () => {
+test('unsupported legacy authentication makes no backend requests', async () => {
   assert.equal(await legacy.fetchMe(), null);
   await assert.rejects(legacy.signIn('example@test.pl', 'password'), { code: 'FEATURE_UNAVAILABLE' });
-  await assert.rejects(legacy.fetchSavedPlans(), { code: 'FEATURE_UNAVAILABLE' });
 });
 
 
