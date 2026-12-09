@@ -12,6 +12,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state-view
 import { Text } from '@/components/ui/text';
 import { useCategories, useCities, useCuratedRoutes } from '@/api/queries';
 import { useSelectedCity } from '@/context/city';
+import { INTEREST_CATEGORY_IDS } from '@/lib/generator';
 import { filterCuratedRoutes } from '@/lib/browse';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useLayout } from '@/hooks/use-layout';
@@ -49,7 +50,7 @@ export default function ExploreScreen() {
   const categoryOptions = useMemo<FilterOption<CategoryId | undefined>[]>(
     () => [
       { value: undefined, label: t.search.anyCategory },
-      ...(categories.data ?? []).map(({ id }) => ({ value: id, label: t.apiCategories[id] })),
+      ...(categories.data ?? []).filter(({ id }) => INTEREST_CATEGORY_IDS.some((supported) => supported === id)).map(({ id }) => ({ value: id, label: t.apiCategories[id] })),
     ],
     [t, categories.data],
   );
