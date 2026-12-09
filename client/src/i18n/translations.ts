@@ -1,4 +1,3 @@
-import type { RouteCategory } from '@/types/domain';
 import type { INTEREST_CATEGORY_IDS } from '@/lib/generator';
 import type { CategoryId } from '@/types/api';
 
@@ -55,11 +54,7 @@ const en = {
     home: 'Home',
     explore: 'Explore',
     myRoutes: 'My Routes',
-
-    saved: 'Saved',
-
-    myRoute: 'My Route',
-},
+  },
   footer: {
     tagline: 'Walking routes built around your time and budget.',
     mapCredit: 'Map data © OpenStreetMap contributors',
@@ -208,13 +203,7 @@ const en = {
     invalidPreferences: 'Check your preferences and try again.',
     eyebrow: 'Your route · %{city}',
     change: 'Change preferences',
-
-    groupUnavailable: 'Whole-group budgets are unavailable. Set a budget for one person.',
-
-    wholeGroup: 'Whole group',
-
-    budgetAppliesTo: 'Budget applies to',
-},
+  },
   myRoute: {
     emptyTitle: 'No route yet',
     emptyBody: 'Build a walk from your interests and budget — it will appear here.',
@@ -236,21 +225,7 @@ const en = {
     deleting: 'Deleting…',
     readError: 'Could not load saved routes. Try again; existing data has not been replaced.',
     writeError: 'Could not save your changes. Check device storage and try again.',
-
-    signInToSave: 'Sign in to save',
-
-    unfavorite: 'Remove from favourites',
-
-    favorite: 'Add to favourites',
-
-    favoritesTitle: 'Favourite routes',
-
-    plansTitle: 'Your routes',
-
-    signedOutBody: 'Sign in to save planned routes and favourite ready-made ones.',
-
-    signedOutTitle: 'Keep the routes you like',
-},
+  },
   auth: {
     signInTitle: 'Welcome back',
     signInSubtitle: 'Sign in to keep the routes you like.',
@@ -270,11 +245,7 @@ const en = {
     missing: 'Fill in every field.',
     adminOnly: 'Administrator accounts sign in through the admin panel.',
     failed: 'Could not reach the server. Try again.',
-
-    signedInAs: 'Signed in as %{name}',
-
-    signOut: 'Sign out',
-},
+  },
   units: {
     minutesShort: '%{value} min',
     hoursShort: '%{value} h',
@@ -289,14 +260,6 @@ const en = {
       many: '%{count} stops',
     },
   },
-
-    categories: {
-    HISTORICAL: 'Historical',
-    NATURE: 'Nature',
-    ARCHITECTURE: 'Architecture',
-    CULTURE: 'Culture',
-    FOOD: 'Food',
-  } satisfies Record<RouteCategory, string>,
 };
 
 /**
@@ -345,11 +308,7 @@ const pl: Translations = {
     home: 'Start',
     explore: 'Odkrywaj',
     myRoutes: 'Moje trasy',
-
-    saved: 'Zapisane',
-
-    myRoute: 'Moja trasa',
-},
+  },
   footer: {
     tagline: 'Trasy spacerowe dopasowane do Twojego czasu i budżetu.',
     mapCredit: 'Dane mapy © współtwórcy OpenStreetMap',
@@ -502,13 +461,7 @@ const pl: Translations = {
     invalidPreferences: 'Sprawdź preferencje i spróbuj ponownie.',
     eyebrow: 'Twoja trasa · %{city}',
     change: 'Zmień preferencje',
-
-    groupUnavailable: 'Budżet grupowy jest niedostępny. Ustaw kwotę dla jednej osoby.',
-
-    wholeGroup: 'Cała grupa',
-
-    budgetAppliesTo: 'Budżet dotyczy',
-},
+  },
   myRoute: {
     emptyTitle: 'Brak trasy',
     emptyBody: 'Ułóż spacer według zainteresowań i budżetu — pojawi się tutaj.',
@@ -530,21 +483,7 @@ const pl: Translations = {
     deleting: 'Usuwanie…',
     readError: 'Nie udało się odczytać zapisanych tras. Spróbuj ponownie; dane nie zostały zastąpione.',
     writeError: 'Nie udało się zapisać zmian. Sprawdź pamięć urządzenia i spróbuj ponownie.',
-
-    signInToSave: 'Zaloguj się, aby zapisać',
-
-    unfavorite: 'Usuń z ulubionych',
-
-    favorite: 'Dodaj do ulubionych',
-
-    favoritesTitle: 'Ulubione trasy',
-
-    plansTitle: 'Twoje trasy',
-
-    signedOutBody: 'Zaloguj się, aby zapisywać ułożone trasy i ulubione gotowe trasy.',
-
-    signedOutTitle: 'Zachowaj ulubione trasy',
-},
+  },
   auth: {
     signInTitle: 'Witaj ponownie',
     signInSubtitle: 'Zaloguj się, aby zachować ulubione trasy.',
@@ -564,11 +503,7 @@ const pl: Translations = {
     missing: 'Wypełnij wszystkie pola.',
     adminOnly: 'Konta administratorów logują się w panelu administracyjnym.',
     failed: 'Brak połączenia z serwerem. Spróbuj ponownie.',
-
-    signedInAs: 'Zalogowano jako %{name}',
-
-    signOut: 'Wyloguj się',
-},
+  },
   units: {
     minutesShort: '%{value} min',
     hoursShort: '%{value} h',
@@ -582,14 +517,6 @@ const pl: Translations = {
       few: '%{count} punkty',
       many: '%{count} punktów',
     },
-  },
-
-    categories: {
-    HISTORICAL: 'Historyczna',
-    NATURE: 'Przyroda',
-    ARCHITECTURE: 'Architektura',
-    CULTURE: 'Kultura',
-    FOOD: 'Kulinarna',
   },
 };
 
