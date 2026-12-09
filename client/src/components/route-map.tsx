@@ -99,7 +99,7 @@ function MapboxCanvas({
         <sdk.Camera ref={camera} defaultSettings={{ bounds: data.bounds, padding }} maxZoomLevel={18} />
         <sdk.ShapeSource id="walking-route" shape={{ type: 'Feature', properties: {}, geometry: data.geometry }}>
           <sdk.LineLayer id="walking-route-line" style={{ lineColor: theme.colors.accent,
-            lineWidth: 5, lineCap: 'round', lineJoin: 'round', lineDasharray: [1, 2] }} />
+            lineWidth: 5, lineCap: 'round', lineJoin: 'round' }} />
         </sdk.ShapeSource>
         {data.points.map((point) => (
           <sdk.MarkerView key={point.id} coordinate={[point.longitude, point.latitude]}
