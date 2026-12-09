@@ -106,6 +106,8 @@ export interface ColorScheme {
   accentSoft: string;
   /** Terracotta text on light backgrounds (kickers, progress labels). */
   eyebrow: string;
+  /** Secondary green for completion and positive feedback. */
+  success: string;
   danger: string;
   dangerSoft: string;
   skeleton: string;
@@ -127,6 +129,7 @@ export const colors: ColorScheme = {
   onAccent: '#FFFFFF',
   accentSoft: '#F4E7E3',
   eyebrow: '#AD4034',
+  success: '#278253',
   danger: '#B3261E',
   dangerSoft: '#F9E3E1',
   skeleton: '#EAE7E1',

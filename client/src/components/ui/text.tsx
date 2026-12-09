@@ -7,6 +7,7 @@ type ColorToken =
   | 'accent'
   | 'onAccent'
   | 'eyebrow'
+  | 'success'
   | 'danger';
 
 export interface TextProps extends RNTextProps {
