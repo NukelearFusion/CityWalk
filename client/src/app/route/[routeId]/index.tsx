@@ -1,7 +1,7 @@
 import { Stack, useRouter } from 'expo-router';
 import { RouteOverview } from '@/components/itinerary/route-overview';
 import { ReadyRouteGate } from '@/components/itinerary/route-gate';
-import { FavoriteButton } from '@/components/save-buttons';
+import { RouteActions } from '@/components/route/route-actions';
 import { useI18n } from '@/i18n';
 import { formatDistance, formatDuration } from '@/lib/format';
 import { placeHref } from '@/lib/browse';
@@ -38,7 +38,7 @@ export default function RouteScreen() {
               imageUrl={route.imageUrl}
               onStopPress={(stop) => router.push(placeHref(stop.id))}
               stats={stats}
-              accessory={<FavoriteButton routeId={route.id} />}
+              headerActions={<RouteActions route={route} />}
             />
           </>
         );
