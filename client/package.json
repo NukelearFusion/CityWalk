@@ -48,7 +48,8 @@
     "typecheck": "tsc --noEmit",
     "api:generate": "openapi-typescript ../docs/api/openapi.yaml -o src/api/generated.ts",
     "test:api": "node --test tests/api.test.cjs",
-    "test:maps": "node --test tests/maps.test.cjs"
+    "test:maps": "node --test tests/maps.test.cjs",
+    "test:frontend": "node --test tests/saved-routes.test.cjs"
   },
   "expo": {
     "install": {
