@@ -45,7 +45,7 @@ export function WizardLayout({
       </Text>
       <View style={{ flexDirection: 'row', gap: theme.spacing.xs }}>
         {[1, 2, 3, 4].map((stage) => <View key={stage} style={{ flex: 1, height: 3,
-          backgroundColor: stage <= step ? theme.colors.accent : theme.colors.border }} />)}
+          backgroundColor: stage < step ? theme.colors.success : stage === step ? theme.colors.accent : theme.colors.border }} />)}
       </View>
     </View>
   );
