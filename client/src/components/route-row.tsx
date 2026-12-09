@@ -1,8 +1,8 @@
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Badge } from '@/components/ui/badge';
-import { Card } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
 import { Tile } from '@/components/ui/tile';
 import { CategoryBadges } from '@/components/category-badges';
@@ -46,20 +46,22 @@ export function RouteRow({ route, showExampleBadge = false, showCity = false }: 
     .join(' · ');
 
   return (
-    <Card
+    <Pressable
       onPress={() => router.push(routeHref(route.id))}
+      accessibilityRole="button"
       accessibilityLabel={`${title}, ${route.city.name}`}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.spacing.lg,
-        padding: theme.spacing.md,
+        paddingVertical: theme.spacing.md,
+        borderBottomWidth: 1, borderBottomColor: theme.colors.border,
       }}
     >
       {imageUrl ? (
         <Image source={{ uri: imageUrl }} accessibilityLabel={title} contentFit="cover"
           style={{ width: 56, height: 56, borderRadius: theme.radius.md }} />
-      ) : <Tile tone={current ? categoryTone(route.categoryIds[0]) : routeTone(route.category)} size={56} />}
+      ) : <Tile tone={current ? categoryTone(route.categoryIds[0]) : routeTone(route.category)} size={56}><Ionicons name="business-outline" size={28} color={theme.colors.accent} /></Tile>}
 
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="heading" numberOfLines={2}>
@@ -72,6 +74,6 @@ export function RouteRow({ route, showExampleBadge = false, showCity = false }: 
       </View>
 
       {showExampleBadge ? <Badge label={i18n.t.home.example} /> : null}
-    </Card>
+    </Pressable>
   );
 }
