@@ -64,7 +64,7 @@ export default function PlanCityStep() {
                   </Text>
                 </View>
                 {selected ? (
-                  <Ionicons name="checkmark-circle" size={26} color={theme.colors.accent} />
+                  <Ionicons name="checkmark-circle" size={26} color={theme.colors.success} />
                 ) : null}
               </Card>
             );

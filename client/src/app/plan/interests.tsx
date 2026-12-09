@@ -48,8 +48,8 @@ export default function PlanInterestsStep() {
               </View>
               <View style={{ width: 24, height: 24, borderRadius: theme.radius.sm,
                 alignItems: 'center', justifyContent: 'center', borderWidth: 1.5,
-                backgroundColor: selected ? theme.colors.accent : 'transparent',
-                borderColor: selected ? theme.colors.accent : theme.colors.text }}>
+                backgroundColor: selected ? theme.colors.success : 'transparent',
+                borderColor: selected ? theme.colors.success : theme.colors.text }}>
                 {selected ? <Ionicons name="checkmark" size={18} color={theme.colors.onAccent} /> : null}
               </View>
             </Pressable>

@@ -104,7 +104,7 @@ export function CityPicker() {
                     </Text>
                   </View>
                   {active ? (
-                    <Ionicons name="checkmark-circle" size={22} color={theme.colors.accent} />
+                    <Ionicons name="checkmark-circle" size={22} color={theme.colors.success} />
                   ) : null}
                 </Pressable>
               );
