@@ -4,11 +4,8 @@ import { useTheme, type TypographyVariant } from '@/theme';
 type ColorToken =
   | 'text'
   | 'textMuted'
-  | 'textSubtle'
   | 'accent'
   | 'onAccent'
-  | 'cta'
-  | 'onCta'
   | 'eyebrow'
   | 'danger';
 

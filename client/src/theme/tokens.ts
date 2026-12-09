@@ -98,11 +98,6 @@ export interface ColorScheme {
   border: string;
   text: string;
   textMuted: string;
-  textSubtle: string;
-  cta: string;
-  ctaPressed: string;
-  onCta: string;
-  accentSoftText: string;
   /** Brand red: primary buttons, active states, the route path. */
   accent: string;
   accentPressed: string;
@@ -127,11 +122,6 @@ export const colors: ColorScheme = {
   text: '#292929',
   // Slightly darkened from #77746E for AA contrast on warm paper.
   textMuted: '#74716B',
-  textSubtle: '#74716B',
-  cta: '#AD4034',
-  ctaPressed: '#8F3027',
-  onCta: '#FFFFFF',
-  accentSoftText: '#AD4034',
   accent: '#AD4034',
   accentPressed: '#8F3027',
   onAccent: '#FFFFFF',
