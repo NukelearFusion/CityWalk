@@ -6,7 +6,7 @@ import { useCities } from '@/api/queries';
 import { useSelectedCity } from '@/context/city';
 import { useI18n } from '@/i18n';
 import { isHovered } from '@/lib/interaction';
-import { useTheme } from '@/theme';
+import { HIT_SLOP_SIZE, useTheme } from '@/theme';
 
 /** Two-letter label used in the pill ("Poznań, PL"). */
 function countryCode(country: string): string {
@@ -34,7 +34,8 @@ export function CityPicker() {
           alignItems: 'center',
           gap: theme.spacing.xs,
           paddingHorizontal: theme.spacing.lg,
-          height: 40,
+          minHeight: HIT_SLOP_SIZE,
+          flexShrink: 1,
           borderRadius: theme.radius.full,
           backgroundColor: theme.colors.surface,
           borderWidth: 1,
@@ -42,7 +43,7 @@ export function CityPicker() {
           ...theme.elevation.card,
         })}
       >
-        <Text variant="bodyStrong">{label}</Text>
+        <Text variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>{label}</Text>
         <Ionicons name="chevron-down" size={16} color={theme.colors.text} />
       </Pressable>
 
@@ -52,7 +53,7 @@ export function CityPicker() {
           accessibilityLabel={t.common.close}
           style={{
             flex: 1,
-            backgroundColor: 'rgba(30, 30, 28, 0.35)',
+            backgroundColor: theme.colors.scrim,
             alignItems: 'center',
             justifyContent: 'center',
             padding: theme.spacing.xl,
