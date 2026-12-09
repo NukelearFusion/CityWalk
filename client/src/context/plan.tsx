@@ -5,11 +5,12 @@ import { useGenerateRoute } from '@/api/queries';
 import {
   createRouteGenerator, DEFAULT_GENERATOR_PREFERENCES, generationFailure, INTEREST_CATEGORY_IDS,
   regenerationRequest, restoreGeneratorPreferences, validateGenerationRequest,
-  type GenerationFailure, type GenerationSnapshot, type GeneratorPreferences,
+  type GenerationFailure, type GeneratorPreferences,
 } from '@/lib/generator';
 import { budgetAmount, DEFAULT_BUDGET_INPUT, restoreBudgetInput, type BudgetInput } from '@/lib/budget';
+import { isViewableRoute, type ViewableRoute } from '@/lib/saved-routes';
 import { readJson, writeJson } from '@/lib/storage';
-import type { CategoryId, GeneratedRoute, GenerateRouteRequest, WalkingIntensity } from '@/types/api';
+import type { CategoryId, GenerateRouteRequest, WalkingIntensity } from '@/types/api';
 import { useSelectedCity } from './city';
 
 // Separate from the retired presentation model and group-budget preferences.
@@ -24,14 +25,15 @@ interface PlanState {
   setBudgetInput: (input: BudgetInput) => void;
   setMaxMinutes: (maxMinutes: number) => void;
   setWalkingIntensity: (intensity: WalkingIntensity) => void;
-  plan: GeneratedRoute | null;
+  plan: ViewableRoute | null;
   ready: boolean;
   generating: boolean;
   failure: GenerationFailure | null;
   generate: () => Promise<boolean>;
   regenerate: (excludePlaceIds?: string[]) => Promise<boolean>;
   canRegenerate: boolean;
-  showPlan: (route: GeneratedRoute) => void;
+  generationRequest: GenerateRouteRequest | null;
+  showPlan: (route: ViewableRoute, request?: GenerateRouteRequest | null) => void;
 }
 
 const PlanContext = createContext<PlanState | null>(null);
@@ -41,7 +43,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState<GeneratorPreferences & { budgetInput: BudgetInput }>({
     ...DEFAULT_GENERATOR_PREFERENCES, budgetInput: DEFAULT_BUDGET_INPUT,
   });
-  const [plan, setPlan] = useState<GeneratedRoute | null>(null);
+  const [plan, setPlan] = useState<ViewableRoute | null>(null);
   const [lastRequest, setLastRequest] = useState<GenerateRouteRequest | null>(null);
   const [ready, setReady] = useState(false);
   const [failure, setFailure] = useState<GenerationFailure | null>(null);
@@ -51,14 +53,14 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     void Promise.all([
-      readJson<unknown>(PREFERENCES_KEY), readJson<GenerationSnapshot>(PLAN_KEY),
+      readJson<unknown>(PREFERENCES_KEY), readJson<{ route: unknown; request: GenerateRouteRequest | null }>(PLAN_KEY),
     ]).then(([savedPreferences, saved]) => {
       if (!active) return;
       const restored = restoreGeneratorPreferences(savedPreferences);
       const budgetInput = restoreBudgetInput((savedPreferences as { budgetInput?: unknown } | null)?.budgetInput, restored.budgetPln);
       setPreferences({ ...restored, budgetPln: budgetAmount(budgetInput), budgetInput });
-      if (saved?.route?.geometry?.type === 'LineString' && Array.isArray(saved.route.stops) &&
-        validateGenerationRequest(saved.request).length === 0) {
+      if (saved && isViewableRoute(saved.route) &&
+        (saved.request === null || (validateGenerationRequest(saved.request).length === 0 && saved.request.cityId === saved.route.city.id))) {
         setPlan(saved.route);
         setLastRequest(saved.request);
       }
@@ -115,11 +117,14 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       setMaxMinutes: (maxMinutes) => update({ maxMinutes }),
       setWalkingIntensity: (walkingIntensity) => update({ walkingIntensity }),
       plan, ready, generating: isPending, failure, generate, regenerate, canRegenerate: !!lastRequest,
-      showPlan: (route) => {
-        setPlan(route);
-        setLastRequest(null);
+      generationRequest: lastRequest,
+      showPlan: (route, request = null) => {
+        if (!ready || isPending) return;
+        const snapshot = JSON.parse(JSON.stringify({ route, request })) as { route: ViewableRoute; request: GenerateRouteRequest | null };
+        setPlan(snapshot.route);
+        setLastRequest(snapshot.request);
         setFailure(null);
-        void writeJson(PLAN_KEY, null);
+        void writeJson(PLAN_KEY, snapshot);
       },
     }}>
       {children}
