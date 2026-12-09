@@ -19,7 +19,7 @@ export function StopNumber({ position, size = 28, ringed = false }: StopNumberPr
         width: size,
         height: size,
         borderRadius: size / 2,
-        backgroundColor: theme.colors.cta,
+        backgroundColor: theme.colors.accent,
         alignItems: 'center',
         justifyContent: 'center',
         borderWidth: ringed ? 2 : 0,
@@ -28,7 +28,7 @@ export function StopNumber({ position, size = 28, ringed = false }: StopNumberPr
     >
       <Text
         variant="bodyStrong"
-        color="onCta"
+        color="onAccent"
         style={{ fontSize: size * 0.46, lineHeight: size * 0.6 }}
       >
         {position}
