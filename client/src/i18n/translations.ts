@@ -12,10 +12,9 @@ import type { CategoryId } from '@/types/api';
  */
 
 interface InterestCopy {
+  short: string;
   /** Card title in the wizard ("Sightseeing & Culture"). */
   title: string;
-  /** Chip and summary label ("Sightseeing"). */
-  short: string;
   /** Card subtitle ("Landmarks, architecture, museums"). */
   hint: string;
 }
@@ -31,7 +30,7 @@ const en = {
     'load-error': 'The map could not load. Check your connection and try again.',
   },
   apiCategories: {
-    sightseeing: 'Sightseeing', food: 'Food', entertainment: 'Entertainment', nature: 'Nature',
+    sightseeing: 'Culture', food: 'Food', entertainment: 'Entertainment', nature: 'Nature',
   } satisfies Record<CategoryId, string>,
   place: {
     details: 'Place details', description: 'About this place', address: 'Address',
@@ -66,36 +65,40 @@ const en = {
     title: 'Plan your perfect city walk.',
     subtitle:
       "Tell us what you want to see, eat or do, and we'll build a route that fits your time and budget.",
-    createTitle: 'Create your route',
+    howItWorks: 'How it works',
     stepCity: 'City',
-    stepInterests: 'What are you into?',
-    stepInterestsEmpty: 'Pick your interests',
+    stepInterests: 'Interests',
     stepBudget: 'Budget',
-    stepBudgetEmpty: 'Set your budget',
     stepTime: 'Time',
-    stepTimeEmpty: 'Set maximum duration',
-    stepIntensity: 'Walking intensity',
-    result: 'Your personalized walking route',
     generate: 'Generate Route',
-    startWithInterest: 'Start with an interest',
     popular: 'Popular routes',
     popularCaption: 'Ready-made examples',
     example: 'Example',
     emptyBody: 'No route has been published so far.',
+createTitle: 'Create your route',
+stepInterestsEmpty: 'Pick your interests',
+stepBudgetEmpty: 'Set your budget',
+stepTimeEmpty: 'Set maximum duration',
+stepIntensity: 'Walking intensity',
+result: 'Your personalized walking route',
+startWithInterest: 'Start with an interest',
   },
   interests: {
     sightseeing: {
-      title: 'Sightseeing & Culture',
-      short: 'Sightseeing',
+      title: 'Culture',
+
       hint: 'Landmarks, architecture, museums',
+short: 'Sightseeing',
     },
-    food: { title: 'Food & Drinks', short: 'Food & Cafés', hint: 'Local cuisine, cafés, bakeries' },
+    food: { title: 'Food', hint: 'Local cuisine, cafés, bakeries',
+short: 'Food & Cafés' },
     entertainment: {
-      title: 'Entertainment & Activities',
-      short: 'Entertainment',
+      title: 'Entertainment',
+
       hint: 'Interactive fun, leisure, nightlife',
+short: 'Entertainment',
     },
-    nature: {
+nature: {
       title: 'Nature & Relaxation',
       short: 'Nature',
       hint: 'Parks, scenic spots, easy walks',
@@ -157,32 +160,26 @@ const en = {
     stopCounter: 'Stop %{position} of %{total}',
     itinerary: 'Itinerary',
     recenter: 'Show the whole route',
-    walk: '%{minutes} min walk',
     next: 'Next:',
     lastStop: 'This is the last stop',
     openInMaps: 'Open in Maps',
     nextStop: 'Next stop',
     finish: 'Finish',
     backToRoute: 'Back to route',
-    whyTitle: "Why it's in your route",
     details: 'Stop details',
+walk: '%{minutes} min walk',
+whyTitle: "Why it's in your route",
   },
-  stopCategories: {
-    SIGHTSEEING: 'Sightseeing',
-    FOOD: 'Food',
-    ENTERTAINMENT: 'Entertainment',
-    NATURE: 'Nature',
-  } satisfies Record<StopCategory, string>,
   plan: {
     stepOf: 'Step %{step} of 4 · %{city}',
     cityTitle: 'Where are you walking?',
     citySubtitle: 'Routes are built from places in this city.',
-    interestsTitle: 'What do you feel like today?',
-    interestsSubtitle: 'Choose one or more categories. Your selections can be combined.',
+    interestsTitle: 'What are you into?',
+    interestsSubtitle: 'Choose any combination.',
     selected: '%{count} selected: %{list}',
-    noneSelected: 'Choose at least one interest category.',
+    selectAll: 'Select all',
     continue: 'Continue',
-    budgetTitle: "What's your budget per person?",
+    budgetTitle: "What's your budget?",
     budgetSubtitle: 'Estimated whole PLN per person for tickets, activities and food.',
     tiers: {
       FREEISH: { title: 'Free-ish', range: '0 – 30 zł' },
@@ -192,7 +189,12 @@ const en = {
     },
     customAmount: 'Budget per person (PLN)',
     budgetHint: 'Whole PLN from 0 to 100000. Zero means free places only.',
-    budgetSlider: 'Quick budget selection, up to 400 PLN per person',
+    chooseRange: 'Choose a range',
+    enterAmount: 'Enter amount',
+    yourBudget: 'Your budget',
+    budgetAppliesTo: 'Budget applies to',
+    wholeGroup: 'Whole group',
+    groupUnavailable: 'Whole-group budgets are unavailable. Set a budget for one person.',
     perPerson: 'Per person',
     timeTitle: 'Time and walking intensity',
     timeSubtitle: 'Set the maximum total time for walking and visits.',
@@ -219,6 +221,8 @@ const en = {
     invalidPreferences: 'Check your preferences and try again.',
     eyebrow: 'Your route · %{city}',
     change: 'Change preferences',
+noneSelected: 'Choose at least one interest category.',
+budgetSlider: 'Quick budget selection, up to 400 PLN per person',
   },
   myRoute: {
     emptyTitle: 'No route yet',
@@ -282,6 +286,12 @@ const en = {
     CULTURE: 'Culture',
     FOOD: 'Food',
   } satisfies Record<RouteCategory, string>,
+stopCategories: {
+    SIGHTSEEING: 'Sightseeing',
+    FOOD: 'Food',
+    ENTERTAINMENT: 'Entertainment',
+    NATURE: 'Nature',
+  } satisfies Record<StopCategory, string>,
 };
 
 /**
@@ -304,7 +314,7 @@ const pl: Translations = {
     'load-error': 'Nie udało się wczytać mapy. Sprawdź połączenie i spróbuj ponownie.',
   },
   apiCategories: {
-    sightseeing: 'Zwiedzanie', food: 'Jedzenie', entertainment: 'Rozrywka', nature: 'Przyroda',
+    sightseeing: 'Kultura', food: 'Jedzenie', entertainment: 'Rozrywka', nature: 'Przyroda',
   },
   place: {
     details: 'Szczegóły miejsca', description: 'O miejscu', address: 'Adres',
@@ -339,40 +349,44 @@ const pl: Translations = {
     title: 'Zaplanuj idealny spacer po mieście.',
     subtitle:
       'Powiedz, co chcesz zobaczyć, zjeść lub zrobić, a ułożymy trasę dopasowaną do Twojego czasu i budżetu.',
-    createTitle: 'Utwórz trasę',
+    howItWorks: 'Jak to działa',
     stepCity: 'Miasto',
-    stepInterests: 'Co Cię interesuje?',
-    stepInterestsEmpty: 'Wybierz zainteresowania',
+    stepInterests: 'Zainteresowania',
     stepBudget: 'Budżet',
-    stepBudgetEmpty: 'Ustal budżet',
     stepTime: 'Czas',
-    stepTimeEmpty: 'Ustaw maksymalny czas',
-    stepIntensity: 'Intensywność spaceru',
-    result: 'Twoja spersonalizowana trasa',
     generate: 'Utwórz trasę',
-    startWithInterest: 'Zacznij od zainteresowania',
     popular: 'Popularne trasy',
     popularCaption: 'Gotowe przykłady',
     example: 'Przykład',
     emptyBody: 'Nie opublikowano jeszcze żadnej trasy.',
+createTitle: 'Utwórz trasę',
+stepInterestsEmpty: 'Wybierz zainteresowania',
+stepBudgetEmpty: 'Ustal budżet',
+stepTimeEmpty: 'Ustaw maksymalny czas',
+stepIntensity: 'Intensywność spaceru',
+result: 'Twoja spersonalizowana trasa',
+startWithInterest: 'Zacznij od zainteresowania',
   },
   interests: {
     sightseeing: {
-      title: 'Zwiedzanie i kultura',
-      short: 'Zwiedzanie',
+      title: 'Kultura',
+
       hint: 'Zabytki, architektura, muzea',
+short: 'Zwiedzanie',
     },
     food: {
-      title: 'Jedzenie i napoje',
-      short: 'Kawiarnie',
+      title: 'Jedzenie',
+
       hint: 'Kuchnia lokalna, kawiarnie, piekarnie',
+short: 'Kawiarnie',
     },
     entertainment: {
-      title: 'Rozrywka i aktywności',
-      short: 'Rozrywka',
+      title: 'Rozrywka',
+
       hint: 'Atrakcje, wypoczynek, życie nocne',
+short: 'Rozrywka',
     },
-    nature: { title: 'Natura i relaks', short: 'Natura', hint: 'Parki, widoki, spokojne spacery' },
+nature: { title: 'Natura i relaks', short: 'Natura', hint: 'Parki, widoki, spokojne spacery' },
   },
   explore: {
     title: 'Odkrywaj',
@@ -430,21 +444,15 @@ const pl: Translations = {
     stopCounter: 'Punkt %{position} z %{total}',
     itinerary: 'Plan trasy',
     recenter: 'Pokaż całą trasę',
-    walk: '%{minutes} min pieszo',
     next: 'Dalej:',
     lastStop: 'To ostatni punkt',
     openInMaps: 'Otwórz w Mapach',
     nextStop: 'Następny punkt',
     finish: 'Zakończ',
     backToRoute: 'Wróć do trasy',
-    whyTitle: 'Dlaczego jest na trasie',
     details: 'Szczegóły punktu',
-  },
-  stopCategories: {
-    SIGHTSEEING: 'Zwiedzanie',
-    FOOD: 'Jedzenie',
-    ENTERTAINMENT: 'Rozrywka',
-    NATURE: 'Natura',
+walk: '%{minutes} min pieszo',
+whyTitle: 'Dlaczego jest na trasie',
   },
   plan: {
     stepOf: 'Krok %{step} z 4 · %{city}',
@@ -453,7 +461,7 @@ const pl: Translations = {
     interestsTitle: 'Na co masz dziś ochotę?',
     interestsSubtitle: 'Wybierz co najmniej jedną kategorię. Możesz je łączyć.',
     selected: 'Wybrano %{count}: %{list}',
-    noneSelected: 'Wybierz co najmniej jedną kategorię zainteresowań.',
+    selectAll: 'Wybierz wszystkie',
     continue: 'Dalej',
     budgetTitle: 'Jaki masz budżet na osobę?',
     budgetSubtitle: 'Szacowany budżet w pełnych złotych na osobę na bilety, atrakcje i jedzenie.',
@@ -465,7 +473,12 @@ const pl: Translations = {
     },
     customAmount: 'Budżet na osobę (PLN)',
     budgetHint: 'Pełne złote od 0 do 100000. Zero oznacza wyłącznie bezpłatne miejsca.',
-    budgetSlider: 'Szybki wybór budżetu do 400 zł na osobę',
+    chooseRange: 'Wybierz przedział',
+    enterAmount: 'Wpisz kwotę',
+    yourBudget: 'Twój budżet',
+    budgetAppliesTo: 'Budżet dotyczy',
+    wholeGroup: 'Cała grupa',
+    groupUnavailable: 'Budżet grupowy jest niedostępny. Ustaw kwotę dla jednej osoby.',
     perPerson: 'Na osobę',
     timeTitle: 'Czas i intensywność spaceru',
     timeSubtitle: 'Ustaw maksymalny łączny czas spaceru i zwiedzania.',
@@ -492,6 +505,8 @@ const pl: Translations = {
     invalidPreferences: 'Sprawdź preferencje i spróbuj ponownie.',
     eyebrow: 'Twoja trasa · %{city}',
     change: 'Zmień preferencje',
+noneSelected: 'Wybierz co najmniej jedną kategorię zainteresowań.',
+budgetSlider: 'Szybki wybór budżetu do 400 zł na osobę',
   },
   myRoute: {
     emptyTitle: 'Brak trasy',
@@ -554,6 +569,12 @@ const pl: Translations = {
     ARCHITECTURE: 'Architektura',
     CULTURE: 'Kultura',
     FOOD: 'Kulinarna',
+  },
+stopCategories: {
+    SIGHTSEEING: 'Zwiedzanie',
+    FOOD: 'Jedzenie',
+    ENTERTAINMENT: 'Rozrywka',
+    NATURE: 'Natura',
   },
 };
 
