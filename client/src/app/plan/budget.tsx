@@ -65,21 +65,6 @@ export default function PlanBudgetStep() {
           <Text variant="caption" color="textMuted">{t.plan.budgetHint}</Text>
         </View>
       )}
-      <View style={{ gap: theme.spacing.sm }}>
-        <Text variant="label" color="textMuted">{t.plan.budgetAppliesTo}</Text>
-        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', padding: theme.spacing.xs, borderRadius: theme.radius.lg, backgroundColor: theme.colors.surfaceMuted }}>
-          <View accessible accessibilityRole="radio" accessibilityState={{ checked: true }} style={{ flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center',
-            borderRadius: theme.radius.sm, backgroundColor: theme.colors.surface }}>
-            <Text variant="bodyStrong">{t.plan.perPerson}</Text>
-          </View>
-          <Pressable disabled accessibilityRole="radio" accessibilityState={{ checked: false, disabled: true }}
-            accessibilityLabel={`${t.plan.wholeGroup}. ${t.plan.groupUnavailable}`}
-            style={{ flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center' }}>
-            <Text variant="bodyStrong" color="textMuted">{t.plan.wholeGroup}</Text>
-          </Pressable>
-        </View>
-        <Text variant="caption" color="textMuted">{t.plan.groupUnavailable}</Text>
-      </View>
     </WizardLayout>
   );
 }
