@@ -30,6 +30,7 @@ npm run typecheck   # kontrola typów
 npm run lint
 npm run test:api
 npm run test:maps
+npm run test:frontend # lokalne zapisywanie, usuwanie i odtwarzanie tras
 ```
 
 ## Struktura projektu
@@ -37,7 +38,7 @@ npm run test:maps
 ```
 src/
 ├── app/                  # ekrany — routing plikowy (expo-router)
-│   ├── (tabs)/           # dolna nawigacja: start, miasta, szukaj
+│   ├── (tabs)/           # start, odkrywanie i zapisane trasy
 │   ├── city/[slug].tsx   # trasy w wybranym mieście
 │   └── route/[routeId]/index.tsx  # szczegóły trasy: opis, statystyki, mapa, punkty
 ├── api/                  # warstwa danych: REST API lub dane testowe
@@ -67,7 +68,7 @@ Netlify Deploy Preview używa `client/` jako katalogu bazowego, eksportuje web d
 
 Zależności Expo aktualizuj razem przez `npx expo install --fix`, a następnie `npx expo-doctor`. Samo `npm install expo@latest` nie aktualizuje pozostałych pakietów SDK. Po zgodnych poprawkach `npm audit fix` pozostają trzy zgłoszenia moderate w łańcuchu Expo → fingerprint → minimatch. Obecna propozycja `npm audit fix --force` cofa Expo do SDK 52 i nie jest zgodną poprawką dla tego projektu.
 
-`src/api/client.ts` zwraca typy transportowe. Przeglądanie tras korzysta bezpośrednio z wygenerowanych typów; `presentation.ts` zachowuje tylko adapter miast. Generator używa bezpośrednio `GenerateRouteRequest` i `GeneratedRoute`: kontrakt dopuszcza 1–4 kategorie, całkowity budżet 0–100000 PLN na osobę, 30–720 minut i intensywność low/medium/high. „Wygeneruj ponownie” używa ostatnich udanych preferencji i opcjonalnie wyklucza obecne miejsca przez `excludePlaceIds`. Niepowodzenie zachowuje obecną trasę. Preferencje i ostatni wynik są przechowywane lokalnie pod nowymi kluczami v2; stare struktury planera nie są odczytywane. Szczegóły miejsca są niezależne od trasy: `/place/{placeId}` wywołuje `GET /places/{placeId}`. Lista punktów i mapa korzystają z miejsc osadzonych w trasie, bez osobnych zapytań dla każdego punktu. Filtry poza `cityId` działają lokalnie. Brakujące w kontrakcie liczniki miast i daty publikacji nie są wymyślane. Stare sesje cookie, zapisane trasy i ulubione są jawnie niepodłączone w fazie 1. `setAccessToken(token)` ustawia token Bearer wyłącznie w pamięci; pełne logowanie i odświeżanie sesji pozostają poza zakresem.
+`src/api/client.ts` zwraca typy transportowe. Przeglądanie tras korzysta bezpośrednio z wygenerowanych typów; `presentation.ts` zachowuje tylko adapter miast. Generator używa bezpośrednio `GenerateRouteRequest` i `GeneratedRoute`: kontrakt dopuszcza 1–4 kategorie, całkowity budżet 0–100000 PLN na osobę, 30–720 minut i intensywność low/medium/high. „Wygeneruj ponownie” używa ostatnich udanych preferencji i opcjonalnie wyklucza obecne miejsca przez `excludePlaceIds`. Niepowodzenie zachowuje obecną trasę. Preferencje i ostatni wynik są przechowywane lokalnie pod nowymi kluczami v2; stare struktury planera nie są odczytywane. Szczegóły miejsca są niezależne od trasy: `/place/{placeId}` wywołuje `GET /places/{placeId}`. Lista punktów i mapa korzystają z miejsc osadzonych w trasie, bez osobnych zapytań dla każdego punktu. Filtry poza `cityId` działają lokalnie. Brakujące w kontrakcie liczniki miast i daty publikacji nie są wymyślane. Stare sesje cookie i ulubione na serwerze pozostają niepodłączone; jawnie zapisane trasy są przechowywane lokalnie (patrz niżej). `setAccessToken(token)` ustawia token Bearer wyłącznie w pamięci; pełne logowanie i odświeżanie sesji pozostają poza zakresem.
 
 Podgląd w przeglądarce (`npm run web`) działa na porcie 8081, więc ten adres musi być dodany do `CORS_ORIGINS` w `server/apps/api/.env`.
 
@@ -109,8 +110,23 @@ Aktualnym źródłem wyglądu jest `../docs/Poznań Route Planner.html`; specyfi
 
 Home otwiera generator wyłącznie od wyboru miasta. Etapy „How it works” są informacyjne. Kreator udostępnia Culture (`sightseeing`), Food i Entertainment oraz „Select all”; `nature` pozostaje poprawnym identyfikatorem w kontrakcie i istniejących danych, ale nie jest opcją kreatora ani filtra odkrywania. Odtwarzanie preferencji usuwa wycofane wybory z kreatora, a historia udanej generacji nadal umożliwia regenerację poprzedniej trasy.
 
-Budżet ma rozłączne tryby przedziałów i wpisanej kwoty, z zachowaniem obu szkiców przy nawigacji. Tylko aktywna kwota trafia do `budgetPln`; metadane interfejsu nie są wysyłane. Presety zachowują kwoty 0/100/150/300 PLN. API obsługuje wyłącznie budżet na osobę. „Whole group” jest widoczne jako niedostępne z wyjaśnieniem; aplikacja nie wymyśla liczby osób ani reguły przeliczenia. Czas pozostaje wymagany zgodnie z kontraktem, pomimo opcjonalnego czasu w prototypie.
+Budżet ma rozłączne tryby przedziałów i wpisanej kwoty, z zachowaniem obu szkiców przy nawigacji. Tylko aktywna kwota trafia do `budgetPln`; metadane interfejsu nie są wysyłane. Presety zachowują kwoty 0/100/150/300 PLN. API obsługuje wyłącznie budżet na osobę. Ekran mówi to wprost i nie zawiera selektora zakresu budżetu; aplikacja nie dodaje liczby osób ani przeliczeń. Czas pozostaje wymagany zgodnie z kontraktem, pomimo opcjonalnego czasu w prototypie.
 
 Szczegóły miejsca i punktu trasy współdzielą prezentację. Lista punktów jest ciągłą osią trasy, uporządkowaną według `position`. Mapbox i Leaflet nadal rysują wyłącznie geometrię API; położenie arkusza uwzględnia rzeczywistą wysokość treści, a atrybucja jest widoczna nad arkuszem.
 
 Wyniki audytu, testów oraz ograniczenia: [frontend redesign verification](../docs/integration/frontend-redesign.md).
+
+
+## My Routes i lokalne zapisywanie (2026-12-09)
+
+Menu z trzema kropkami w nagłówku trasy udostępnia „Save route” oraz, dla wygenerowanej trasy z zachowanymi preferencjami, „Regenerate route”. Regeneracja wymaga potwierdzenia i zmienia wyłącznie bieżącą trasę. Zapisana kopia pozostaje bez zmian. „Start Route” pozostaje jedyną główną akcją w dolnym pasku.
+
+„My Routes” zawiera pełne lokalne kopie odpowiedzi API: miasto, tytuł, kategorie, statystyki, uporządkowane Places, opisy, obrazy i geometrię. Zapis obejmuje też preferencje udanej generacji, jeżeli są dostępne, oraz rzeczywistą datę zapisu. Klucz AsyncStorage/localStorage to `trasa.saved-routes.v1`, niezależny od roboczych preferencji i bieżącej trasy. React Query aktualizuje listę po zapisie i usunięciu. Operacje są szeregowane w ramach uruchomionej aplikacji; ponowne zapisanie identycznej trasy nie tworzy duplikatu. Usunięcie jednej kopii wymaga potwierdzenia.
+
+Zapisy nie są synchronizowane z kontem ani pomiędzy urządzeniami. Wyczyszczenie danych aplikacji/przeglądarki je usuwa. Błędy odczytu i zapisu są widoczne; uszkodzona kolekcja nie jest zastępowana pustą listą. Stary adres `/saved` przekierowuje do `/my-route` (My Routes), zamiast utrzymywać drugi, niepodłączony ekran zapisów.
+
+Dlaczego lokalnie: aktualny OpenAPI nie zawiera operacji zapisu wygenerowanej trasy, a `POST /route-generator` jest efemeryczny. Historyczny Express `/saved-plans` używa innych identyfikatorów przystanków, modelu planera i sesji cookie oraz odtwarza dane zamiast przechowywać obecną geometrię API. Nie jest zgodnym magazynem tych snapshotów. Nie dodano endpointów ani modelu backendowego.
+
+Ceglasty akcent pozostaje głównym kolorem akcji i mapy. Token `success: #278253` jest używany oszczędnie w instrukcji Home, zakończonych etapach, zaznaczeniach i potwierdzeniu zapisu.
+
+Audyt zapisu i wyniki weryfikacji: [local saved routes](../docs/integration/local-saved-routes.md).
