@@ -1,14 +1,21 @@
 # Фронтенду: что сделать сейчас
 
-Ветка `dev`. Сервер готов: авторизация описана в `docs/integration/auth.md`, AI в `docs/integration/tryb-ai.md`.
+Работаем от `main`. Сервер готов: авторизация описана в `docs/integration/auth.md`, AI в `docs/integration/tryb-ai.md`.
 
 ## AI
 
-Экран (`client/src/app/ai.tsx`) и запрос (`client/src/api/ai.ts`) трогать не нужно: сервер отвечает ровно в том формате, который там ждут (`type`, `text`, `chips`, `route`).
+На `main` экрана AI в клиенте нет, его нужно сделать:
 
-Чтобы пошли настоящие ответы вместо мока, выставить `EXPO_PUBLIC_AI_MOCK=false` в `client/.env`, а для Netlify — в `netlify.toml`.
+- функцию запроса `POST /ai/route`;
+- экран с перепиской;
+- вход на этот экран, например с главной.
 
-Учти: `requestAiRoute` берёт адрес из `EXPO_PUBLIC_API_URL`, поэтому на Netlify `/api/v1` работает через прокси, а локально нужен полный адрес `http://localhost:4000/api/v1`. Город обязательно должен быть выбран, иначе `city: ''` вернёт 400.
+Запрос: `{ message, history, city, preferences? }`, где `city` — ID выбранного города, а `history` — предыдущие реплики. Ответ бывает двух видов:
+
+- `{ type: 'question', text, chips }` — вопрос и варианты ответа кнопками;
+- `{ type: 'route', text, chips, route }` — маршрут. `route` в той же форме `GeneratedRoute`, что и у обычной генерации, поэтому его можно показывать существующими экранами маршрута.
+
+Ошибки: 503 `AI_UNAVAILABLE` — AI выключен или занят, 429 — слишком часто. `GET /ai/status` говорит, включён ли AI вообще.
 
 ## Вход, регистрация, профиль
 
@@ -37,7 +44,7 @@
    - `DELETE /auth/me` с `{ password }` — удаление аккаунта;
    - `POST /auth/logout-all` — выйти на всех устройствах;
    - `GET /auth/sessions` — список устройств.
-6. Чтобы ходить в настоящий API, выставить `EXPO_PUBLIC_API_MOCK=false`. Осторожно: остальные экраны построены по новому контракту из `docs/api/openapi.yaml`, а сервер перешёл на него не везде, поэтому сначала проверить локально.
+6. Чтобы ходить в настоящий API, выставить `EXPO_PUBLIC_API_MOCK=false` (в `client/.env`, для Netlify в `netlify.toml`). Осторожно: остальные экраны построены по новому контракту из `docs/api/openapi.yaml`, а сервер перешёл на него не везде, поэтому сначала проверить локально.
 
 ## Локальный запуск
 
@@ -49,6 +56,5 @@ cd server && npm install && npm run db:up && npm run db:migrate && npm run db:se
 
 - `EXPO_PUBLIC_API_URL=http://localhost:4000/api/v1`
 - `EXPO_PUBLIC_API_MOCK=false`
-- `EXPO_PUBLIC_AI_MOCK=false`
 
 Для AI на сервере нужен `GEMINI_API_KEY` в `server/apps/api/.env`.
