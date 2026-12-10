@@ -78,6 +78,7 @@ test('idempotent import preserves reviewed Place fields and refreshes source met
       details: {
         review: { checked: true },
         planningFoodRole: 'coffee',
+        planningReview: { note: 'Admin reviewed', reviewedBy: 'test-admin' },
         openingSchedule: { timezone: 'Europe/Warsaw', marker: 'retained' },
         budgetStatus: 'editorial_estimate',
         visitDurationStatus: 'editorial_estimate',
@@ -97,6 +98,10 @@ test('idempotent import preserves reviewed Place fields and refreshes source met
   const source = await db.osmPlaceSource.findUniqueOrThrow({ where: { placeId: place.id } });
   assert.equal((source.details as { cuisine: string }).cuisine, 'polish');
   assert.equal((source.details as { planningFoodRole: string }).planningFoodRole, 'coffee');
+  assert.equal(
+    (source.details as { planningReview: { note: string } }).planningReview.note,
+    'Admin reviewed',
+  );
   assert.equal(
     (source.details as { openingSchedule: { marker: string } }).openingSchedule.marker,
     'retained',

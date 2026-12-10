@@ -131,6 +131,10 @@ try {
       });
       if (!p.osmSource || p.city.name !== 'Poznań') throw new Error('Review identity mismatch');
       const old = p.osmSource.details as Record<string, unknown>;
+      if (old.planningReview)
+        throw new Error(
+          'Admin planning edits exist; reconcile them before applying the review manifest',
+        );
       const openingSchedule = row.weekly
         ? scheduleSchema.parse({
             timezone: 'Europe/Warsaw',
