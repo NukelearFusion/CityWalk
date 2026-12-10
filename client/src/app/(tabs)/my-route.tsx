@@ -1,6 +1,5 @@
-import { PlannedRouteOverview } from '@/components/plan/planned-route';
+import { RouteCollectionScreen } from '@/components/route/route-collection';
 
-/** The last planned route, kept on the device; an invitation to build one otherwise. */
-export default function MyRouteScreen() {
-  return <PlannedRouteOverview />;
+export default function MyRoutesScreen() {
+  return <RouteCollectionScreen collection="history" />;
 }

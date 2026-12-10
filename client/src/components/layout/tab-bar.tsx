@@ -24,7 +24,7 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
     <View
       style={{
         flexDirection: 'row',
-        backgroundColor: theme.colors.surface,
+        backgroundColor: theme.colors.background,
         borderTopWidth: 1,
         borderTopColor: theme.colors.border,
         paddingTop: theme.spacing.sm,
@@ -53,7 +53,9 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
               });
               if (!focused && !event.defaultPrevented) navigateToTab(route.key);
             }}
-            style={{ flex: 1, alignItems: 'center', gap: 2, paddingVertical: theme.spacing.xs }}
+            style={{ flex: 1, alignItems: 'center', gap: 4, paddingVertical: theme.spacing.md,
+              borderTopWidth: 3, borderTopColor: focused ? theme.colors.accent : 'transparent',
+              marginTop: -theme.spacing.sm - 1 }}
           >
             <NavIcon name={item.icon} color={color} active={focused} />
             <Text

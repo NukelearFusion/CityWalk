@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { CategoryBadges } from '@/components/category-badges';
 import { Page } from '@/components/layout/page';
@@ -10,11 +9,9 @@ import { RouteMap } from '@/components/route-map';
 import { StatsCard, type StatItem } from '@/components/route/stats-card';
 import { StopRow } from '@/components/route/stop-row';
 import { Button } from '@/components/ui/button';
-import { IconButton } from '@/components/ui/icon-button';
 import { Text } from '@/components/ui/text';
 import { useLayout } from '@/hooks/use-layout';
 import { useI18n } from '@/i18n';
-import { stopTone } from '@/lib/itinerary';
 import { stopMeta, stopPrice } from '@/lib/stop-format';
 import { webStyle } from '@/lib/web-style';
 import { layout, useTheme } from '@/theme';
@@ -29,9 +26,9 @@ export interface RouteOverviewProps {
   imageUrl?: string | null;
   onStopPress?: (stop: ItineraryStop) => void;
   stats: StatItem[];
-  /** Round button left of "Start Route" (e.g. regenerate a planned route). */
-  secondary?: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void };
-  /** Extra content under the title, e.g. a save button. */
+  /** Overflow menu next to the route heading. */
+  headerActions?: ReactNode;
+  /** Route controls below the itinerary, e.g. exclusions and preference editing. */
   accessory?: ReactNode;
 }
 
@@ -47,7 +44,7 @@ export function RouteOverview({
   imageUrl,
   onStopPress,
   stats,
-  secondary,
+  headerActions,
   accessory,
 }: RouteOverviewProps) {
   const theme = useTheme();
@@ -64,10 +61,11 @@ export function RouteOverview({
 
   const header = (
     <View style={{ gap: theme.spacing.sm }}>
-      <Text variant="eyebrow" color="eyebrow">
-        {eyebrow}
-      </Text>
-      <Text variant={isDesktop ? 'displayXL' : 'display'}>{itinerary.title}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.md }}>
+        <Text variant="eyebrow" color="eyebrow" style={{ flex: 1 }}>{eyebrow}</Text>
+        {headerActions}
+      </View>
+      <Text variant={isDesktop ? 'displayXL' : 'title'}>{itinerary.title}</Text>
       {itinerary.categoryIds ? <CategoryBadges categoryIds={itinerary.categoryIds} /> : null}
       {imageUrl ? <Image source={{ uri: imageUrl }} accessibilityLabel={itinerary.title}
         contentFit="cover" style={{ height: PREVIEW_HEIGHT, borderRadius: theme.radius.lg }} /> : null}
@@ -76,7 +74,6 @@ export function RouteOverview({
           {summary}
         </Text>
       ) : null}
-      {accessory}
     </View>
   );
 
@@ -105,14 +102,14 @@ export function RouteOverview({
           {t.route.emptyStops}
         </Text>
       ) : (
-        stops.map((stop) => (
+        stops.map((stop, index) => (
           <StopRow
             key={stop.id}
             position={stop.position}
             name={stop.name}
-            meta={stopMeta(stop, itinerary, i18n)}
+            meta={stopMeta(stop, i18n)}
             price={stopPrice(stop, i18n)}
-            tone={stopTone(stop, itinerary)}
+            last={index === stops.length - 1}
             onPress={() => onStopPress ? onStopPress(stop) : openStop(stop.position)}
           />
         ))
@@ -131,14 +128,6 @@ export function RouteOverview({
 
   const actions = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
-      {secondary ? (
-        <IconButton
-          icon={secondary.icon}
-          accessibilityLabel={secondary.label}
-          onPress={secondary.onPress}
-          variant="outline"
-        />
-      ) : null}
       <Button
         label={t.route.startRoute}
         size="lg"
@@ -157,6 +146,7 @@ export function RouteOverview({
             {header}
             <StatsCard items={stats} />
             {itineraryList}
+            {accessory}
             {about}
           </View>
           <View
@@ -181,7 +171,7 @@ export function RouteOverview({
             paddingHorizontal: gutter,
             paddingTop: theme.spacing.md,
             paddingBottom: Math.max(insets.bottom, theme.spacing.md),
-            backgroundColor: theme.colors.surface,
+            backgroundColor: theme.colors.background,
             borderTopWidth: 1,
             borderTopColor: theme.colors.border,
           }}
@@ -191,10 +181,11 @@ export function RouteOverview({
       }
     >
       <View style={{ gap: theme.spacing.xl }}>
+        {map}
         {header}
         <StatsCard items={stats} />
-        {map}
         {itineraryList}
+        {accessory}
         {about}
       </View>
     </Page>

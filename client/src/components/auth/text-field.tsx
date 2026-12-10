@@ -21,7 +21,7 @@ export function TextField({ label, hint, onFocus, onBlur, ...input }: TextFieldP
       <TextInput
         {...input}
         accessibilityLabel={label}
-        placeholderTextColor={theme.colors.textSubtle}
+        placeholderTextColor={theme.colors.textMuted}
         onFocus={(event) => {
           setFocused(true);
           onFocus?.(event);
@@ -43,7 +43,7 @@ export function TextField({ label, hint, onFocus, onBlur, ...input }: TextFieldP
         }}
       />
       {hint ? (
-        <Text variant="caption" color="textSubtle">
+        <Text variant="caption" color="textMuted">
           {hint}
         </Text>
       ) : null}

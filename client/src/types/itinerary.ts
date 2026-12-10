@@ -1,8 +1,4 @@
-import type { RouteCategory } from './domain';
 import type { CuratedRoute, Place } from './api';
-
-/** Kind of place, as the planner classifies stops. */
-export type StopCategory = 'SIGHTSEEING' | 'FOOD' | 'ENTERTAINMENT' | 'NATURE';
 
 /**
  * One stop as the map, stop and itinerary screens show it.
@@ -20,15 +16,10 @@ export interface ItineraryStop {
   description: string;
   latitude: number;
   longitude: number;
-  category?: StopCategory;
   address?: string;
   visitMinutes?: number;
   /** Per-person cost in złoty; 0 means free. */
   costPln?: number;
-  /** Walking time from the previous stop; undefined for the first one. */
-  walkMinutesFromPrevious?: number;
-  /** Planner's explanation of why this stop was picked. */
-  reason?: string;
 }
 
 export interface Itinerary {
@@ -38,7 +29,5 @@ export interface Itinerary {
   backHref: string;
   title: string;
   cityName: string;
-  /** Theme of a ready-made route; planned routes have none. */
-  routeCategory?: RouteCategory;
   stops: ItineraryStop[];
 }

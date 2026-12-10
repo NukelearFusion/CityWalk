@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Switch, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { RouteActions } from '@/components/route/route-actions';
 import { RouteOverview } from '@/components/itinerary/route-overview';
 import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
@@ -13,10 +14,10 @@ import { itineraryFromGeneratedRoute } from '@/lib/browse';
 import { generationErrorMessage } from '@/lib/plan-copy';
 import { useTheme } from '@/theme';
 import type { Itinerary } from '@/types/itinerary';
-import type { GeneratedRoute } from '@/types/api';
+import type { ViewableRoute } from '@/lib/route-snapshot';
 
 export function PlannedRouteGate({ children }: {
-  children: (plan: GeneratedRoute, itinerary: Itinerary) => ReactNode;
+  children: (plan: ViewableRoute, itinerary: Itinerary) => ReactNode;
 }) {
   const { t } = useI18n();
   const router = useRouter();
@@ -26,7 +27,7 @@ export function PlannedRouteGate({ children }: {
     return (
       <Page edgeTop>
         <EmptyState icon="trail-sign-outline" title={t.myRoute.emptyTitle} body={t.myRoute.emptyBody}
-          action={{ label: t.myRoute.cta, onPress: () => router.push('/plan/interests') }} />
+          action={{ label: t.myRoute.cta, onPress: () => router.push('/plan/city') }} />
       </Page>
     );
   }
@@ -39,7 +40,7 @@ export function PlannedRouteOverview() {
   const { t, format } = i18n;
   const theme = useTheme();
   const router = useRouter();
-  const { regenerate, generating, failure, canRegenerate } = usePlan();
+  const { regenerate, generating, failure, canRegenerate, generationRequest, historyWriteFailed, retryHistory } = usePlan();
   const [excludeCurrent, setExcludeCurrent] = useState(true);
 
   return (
@@ -48,6 +49,11 @@ export function PlannedRouteOverview() {
         <RouteOverview
           itinerary={itinerary}
           eyebrow={format(t.plan.eyebrow, { city: plan.city.name })}
+          headerActions={<RouteActions route={plan} request={generationRequest} busy={generating}
+            onRegenerate={canRegenerate && !historyWriteFailed ? () => regenerate(excludeCurrent ? plan.stops.map(({ place }) => place.id) : []) : undefined} />}
+          summary={'shortDescription' in plan ? plan.shortDescription : undefined}
+          description={'description' in plan ? plan.description : undefined}
+          imageUrl={'imageUrl' in plan ? plan.imageUrl : undefined}
           stats={[
             { value: formatDuration(plan.statistics.totalDurationMinutes, i18n), label: t.route.statDuration },
             { value: formatDistance(plan.statistics.distanceMeters, i18n), label: t.route.statWalking },
@@ -58,23 +64,24 @@ export function PlannedRouteOverview() {
           ]}
           accessory={
             <View style={{ gap: theme.spacing.md }}>
+              {historyWriteFailed ? <>
+                <Text color="danger" accessibilityRole="alert">{t.history.writeError}</Text>
+                <Button label={t.common.retry} variant="outline" disabled={generating} onPress={() => void retryHistory()} />
+              </> : null}
               {canRegenerate ? (
                 <>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
                     <Switch value={excludeCurrent} onValueChange={setExcludeCurrent} disabled={generating}
                       accessibilityLabel={t.plan.excludeCurrent}
-                      trackColor={{ true: theme.colors.accent }} />
+                      trackColor={{ true: theme.colors.success, false: theme.colors.border }}
+                      thumbColor={theme.colors.surface} />
                     <Text variant="body" style={{ flexShrink: 1 }}>{t.plan.excludeCurrent}</Text>
                   </View>
                   <Text variant="caption" color="textMuted">{t.plan.regenerationHint}</Text>
-                  <Button label={generating ? t.plan.generating : t.plan.regenerate} icon="refresh"
-                    disabled={generating} onPress={() => void regenerate(
-                      excludeCurrent ? plan.stops.map(({ place }) => place.id) : [],
-                    )} />
                 </>
               ) : null}
               <Button label={t.plan.change} variant="outline" disabled={generating}
-                onPress={() => router.push('/plan/interests')} />
+                onPress={() => router.push('/plan/city')} />
               {failure ? (
                 <Text variant="body" color="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">
                   {generationErrorMessage(failure, i18n)} {t.plan.keepCurrent}

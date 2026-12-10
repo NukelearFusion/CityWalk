@@ -3,8 +3,8 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "dependencies": {
-    "@expo-google-fonts/dm-sans": "^0.4.2",
-    "@expo-google-fonts/fraunces": "^0.4.1",
+    "@expo-google-fonts/manrope": "^0.4.3",
+    "@expo-google-fonts/nunito": "^0.4.2",
     "@expo/vector-icons": "^15.0.2",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@rnmapbox/maps": "10.3.19",
@@ -14,7 +14,6 @@
     "expo-dev-client": "~58.0.22",
     "expo-font": "~58.0.12",
     "expo-image": "~58.0.19",
-    "expo-linear-gradient": "~58.0.4",
     "expo-linking": "~58.0.17",
     "expo-localization": "~58.0.5",
     "expo-router": "~58.0.33",
@@ -49,7 +48,8 @@
     "typecheck": "tsc --noEmit",
     "api:generate": "openapi-typescript ../docs/api/openapi.yaml -o src/api/generated.ts",
     "test:api": "node --test tests/api.test.cjs",
-    "test:maps": "node --test tests/maps.test.cjs"
+    "test:maps": "node --test tests/maps.test.cjs",
+    "test:frontend": "node --test tests/route-library.test.cjs"
   },
   "expo": {
     "install": {

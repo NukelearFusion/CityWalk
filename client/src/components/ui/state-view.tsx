@@ -36,7 +36,7 @@ export function EmptyState({ icon, title, body, action }: EmptyStateProps) {
           justifyContent: 'center',
         }}
       >
-        <Ionicons name={icon} size={28} color={theme.colors.textSubtle} />
+        <Ionicons name={icon} size={28} color={theme.colors.textMuted} />
       </View>
 
       <Text variant="heading" align="center">

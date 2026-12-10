@@ -30,6 +30,7 @@ npm run typecheck   # kontrola typów
 npm run lint
 npm run test:api
 npm run test:maps
+npm run test:frontend # historia, zakładki, migracja i izolacja kont
 ```
 
 ## Struktura projektu
@@ -37,7 +38,7 @@ npm run test:maps
 ```
 src/
 ├── app/                  # ekrany — routing plikowy (expo-router)
-│   ├── (tabs)/           # dolna nawigacja: start, miasta, szukaj
+│   ├── (tabs)/           # start, odkrywanie i zapisane trasy
 │   ├── city/[slug].tsx   # trasy w wybranym mieście
 │   └── route/[routeId]/index.tsx  # szczegóły trasy: opis, statystyki, mapa, punkty
 ├── api/                  # warstwa danych: REST API lub dane testowe
@@ -51,7 +52,7 @@ src/
 
 ### Zasady, które trzymają projekt w ryzach
 
-- **Żaden ekran nie zawiera na sztywno koloru ani wartości w pikselach.** Wszystko pochodzi z `src/theme/tokens.ts`, dzięki czemu odstępy i kontrasty są spójne, a tryb ciemny działa bez dodatkowej pracy.
+- **Żaden ekran nie zawiera na sztywno koloru ani wartości w pikselach.** Wszystko pochodzi z `src/theme/tokens.ts`, dzięki czemu odstępy i kontrasty są spójne. Zatwierdzony projekt używa jasnego motywu.
 - **Teksty nie są wpisywane w komponentach.** Katalog `src/i18n` wymusza komplet kluczy w każdym języku — brakujące tłumaczenie to błąd kompilacji, a nie pusta etykieta w aplikacji.
 - **Ekrany nie wiedzą, skąd pochodzą dane.** Korzystają z hooków w `src/api/queries.ts`; podmiana danych testowych na prawdziwe API nie wymaga zmian w żadnym ekranie.
 
@@ -67,7 +68,7 @@ Netlify Deploy Preview używa `client/` jako katalogu bazowego, eksportuje web d
 
 Zależności Expo aktualizuj razem przez `npx expo install --fix`, a następnie `npx expo-doctor`. Samo `npm install expo@latest` nie aktualizuje pozostałych pakietów SDK. Po zgodnych poprawkach `npm audit fix` pozostają trzy zgłoszenia moderate w łańcuchu Expo → fingerprint → minimatch. Obecna propozycja `npm audit fix --force` cofa Expo do SDK 52 i nie jest zgodną poprawką dla tego projektu.
 
-`src/api/client.ts` zwraca typy transportowe. Przeglądanie tras korzysta bezpośrednio z wygenerowanych typów; `presentation.ts` zachowuje tylko adapter miast. Generator używa bezpośrednio `GenerateRouteRequest` i `GeneratedRoute`: 1–4 kategorie, całkowity budżet 0–100000 PLN na osobę, 30–720 minut i intensywność low/medium/high. „Wygeneruj ponownie” używa ostatnich udanych preferencji i opcjonalnie wyklucza obecne miejsca przez `excludePlaceIds`. Niepowodzenie zachowuje obecną trasę. Preferencje i ostatni wynik są przechowywane lokalnie pod nowymi kluczami v2; stare struktury planera nie są odczytywane. Szczegóły miejsca są niezależne od trasy: `/place/{placeId}` wywołuje `GET /places/{placeId}`. Lista punktów i mapa korzystają z miejsc osadzonych w trasie, bez osobnych zapytań dla każdego punktu. Filtry poza `cityId` działają lokalnie. Brakujące w kontrakcie liczniki miast i daty publikacji nie są wymyślane. Stare sesje cookie, zapisane trasy i ulubione są jawnie niepodłączone w fazie 1. `setAccessToken(token)` ustawia token Bearer wyłącznie w pamięci; pełne logowanie i odświeżanie sesji pozostają poza zakresem.
+`src/api/client.ts` zwraca typy transportowe. Przeglądanie tras korzysta bezpośrednio z wygenerowanych typów; `presentation.ts` zachowuje tylko adapter miast. Generator używa bezpośrednio `GenerateRouteRequest` i `GeneratedRoute`: kontrakt dopuszcza 1–4 kategorie, całkowity budżet 0–100000 PLN na osobę, 30–720 minut i intensywność low/medium/high. „Wygeneruj ponownie” używa ostatnich udanych preferencji i opcjonalnie wyklucza obecne miejsca przez `excludePlaceIds`. Niepowodzenie zachowuje obecną trasę. Preferencje i ostatni wynik są przechowywane lokalnie pod nowymi kluczami v2; stare struktury planera nie są odczytywane. Szczegóły miejsca są niezależne od trasy: `/place/{placeId}` wywołuje `GET /places/{placeId}`. Lista punktów i mapa korzystają z miejsc osadzonych w trasie, bez osobnych zapytań dla każdego punktu. Filtry poza `cityId` działają lokalnie. Brakujące w kontrakcie liczniki miast i daty publikacji nie są wymyślane. Stare sesje cookie i ulubione na serwerze pozostają niepodłączone; jawnie zapisane trasy są przechowywane lokalnie (patrz niżej). `setAccessToken(token)` ustawia token Bearer wyłącznie w pamięci; pełne logowanie i odświeżanie sesji pozostają poza zakresem.
 
 Podgląd w przeglądarce (`npm run web`) działa na porcie 8081, więc ten adres musi być dodany do `CORS_ORIGINS` w `server/apps/api/.env`.
 
@@ -101,3 +102,35 @@ eas build --platform ios                         # wymaga konta Apple Developer
 ```
 
 Ustaw także `EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN` w środowisku EAS używanym przez dany profil. Nie zapisuj wartości tokenu w `eas.json`. Profil `development` ma włączone API mock; `development-simulator` dziedziczy ten profil. Nie wykonuj builda do Expo Go — wymagany jest własny development client.
+
+
+## Redesign Trasa (2026-12-07)
+
+Aktualnym źródłem wyglądu jest `../docs/Poznań Route Planner.html`; specyfikacje z października są historyczne. Aplikacja używa Nunito 800 dla nagłówków i Manrope 400/500/600/700 dla interfejsu. Importy fontów wskazują konkretne pliki wag, żeby eksport nie zawierał całych rodzin. Kolory, typografia, odstępy i promienie pozostają w jednym `src/theme/tokens.ts`. Kolor tekstu pomocniczego jest lekko przyciemniony do `#74716B`, aby zachować kontrast AA na tle papieru.
+
+Home otwiera generator wyłącznie od wyboru miasta. Etapy „How it works” są informacyjne. Kreator udostępnia Culture (`sightseeing`), Food i Entertainment oraz „Select all”; `nature` pozostaje poprawnym identyfikatorem w kontrakcie i istniejących danych, ale nie jest opcją kreatora ani filtra odkrywania. Odtwarzanie preferencji usuwa wycofane wybory z kreatora, a historia udanej generacji nadal umożliwia regenerację poprzedniej trasy.
+
+Budżet ma rozłączne tryby przedziałów i wpisanej kwoty, z zachowaniem obu szkiców przy nawigacji. Tylko aktywna kwota trafia do `budgetPln`; metadane interfejsu nie są wysyłane. Presety zachowują kwoty 0/100/150/300 PLN. API obsługuje wyłącznie budżet na osobę. Ekran mówi to wprost i nie zawiera selektora zakresu budżetu; aplikacja nie dodaje liczby osób ani przeliczeń. Czas pozostaje wymagany zgodnie z kontraktem, pomimo opcjonalnego czasu w prototypie.
+
+Szczegóły miejsca i punktu trasy współdzielą prezentację. Lista punktów jest ciągłą osią trasy, uporządkowaną według `position`. Mapbox i Leaflet nadal rysują wyłącznie geometrię API; położenie arkusza uwzględnia rzeczywistą wysokość treści, a atrybucja jest widoczna nad arkuszem.
+
+Wyniki audytu, testów oraz ograniczenia: [frontend redesign verification](../docs/integration/frontend-redesign.md).
+
+
+## Historia i Saved Routes (2026-12-09)
+
+„My Routes” (`/my-route`) to historia udanych generacji. Każda udana generacja i regeneracja automatycznie dodaje osobny wpis, od najnowszego. Otwarcie trasy z Explore ani ponowne otwarcie historii nie tworzy wpisu. Nieudana generacja i anulowanie potwierdzenia nie dodają historii. Błąd zapisu historii zachowuje wynik na ekranie i pozwala ponowić sam zapis, bez nowego wywołania generatora.
+
+„Saved Routes” (`/saved`) to oddzielna kolekcja jawnych zakładek. Szczegóły tras wygenerowanych i gotowych udostępniają widoczny stan zakładki, zapis/usunięcie oraz menu z regeneracją, jeśli są dostępne preferencje generacji. Nie ma ograniczenia autora trasy. Obie listy pozwalają otworzyć trasę, uruchomić ją ponownie i usunąć własny wpis po potwierdzeniu. Usunięcie historii nie usuwa zakładki i odwrotnie.
+
+Biblioteka lokalna używa istniejącego AsyncStorage (iOS/Android) / localStorage (web) pod kluczem `trasa.route-library.v2.<scope>`. Przechowuje jedną tabelę pełnych snapshotów API (Places, statystyki, geometria, metadane) oraz niezależne referencje historii i zakładek z datą i preferencjami. Identyczne snapshoty współdzielą dane, zakładki nie duplikują się, a identyczne wyniki osobnych generacji nadal mają oddzielne wpisy historii. React Query aktualizuje dane po udanym zapisie; jego klucze zawierają właściciela kolekcji.
+
+Gość ma własną kolekcję. Ustawienie tokenu przez istniejące `setAccessToken` blokuje dostęp do danych do czasu weryfikacji tożsamości przez `GET /user/me`. Zalogowane konto ma osobny magazyn lokalny według zweryfikowanego ID. Zmiana konta lub wylogowanie resetuje aktywną trasę i szkic do odpowiedniego zakresu. Gościnne dane pozostają gościnne i wracają po wylogowaniu; nie są automatycznie przypisywane do konta. Nieudana weryfikacja ukrywa kolekcje zamiast pokazywać dane gościa lub poprzedniego konta.
+
+Migracja przenosi `trasa.saved-routes.v1` wyłącznie do zakładek gościa, zachowując istniejące daty i pełne dane. Stary klucz pozostaje kopią źródłową, bez ponownego importowania usuniętych zakładek. Poprzedni aktywny wynik i szkic gościa pozostają dostępne; poprzednia implementacja nie zapisywała pełnej historii, więc nie da się jej odtworzyć z datami generacji.
+
+Ograniczenia: aktualny OpenAPI nie zawiera zapisu historii ani pełnych snapshotów tras. Historyczny Express `/saved-plans` i `/favorites` używa innego modelu oraz sesji cookie. Obie kolekcje pozostają lokalne, także dla zweryfikowanych kont, bez synchronizacji pomiędzy urządzeniami. Wyczyszczenie danych aplikacji/przeglądarki je usuwa. Formularze logowania/rejestracji nadal nie są podłączone do nowego API; zmiana nie implementuje pełnego logowania, odświeżania ani bezpiecznego przechowywania tokenów. Błędy odczytu/zapisu są widoczne i nie zastępują uszkodzonych danych pustą kolekcją. Operacje są szeregowane w ramach jednego uruchomienia aplikacji, bez transakcji pomiędzy kartami przeglądarki.
+
+Ceglasty akcent pozostaje głównym kolorem akcji i mapy. Token `success: #278253` jest używany oszczędnie w instrukcji Home, zakończonych etapach, zaznaczeniach i potwierdzeniu zapisu.
+
+Audyt, migracja i wyniki weryfikacji: [route history and bookmarks](../docs/integration/local-saved-routes.md).

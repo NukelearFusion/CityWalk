@@ -1,3 +1,4 @@
+import { createRouteSession } from '../lib/route-session';
 import type { paths } from './generated';
 import type { ErrorResponse } from '../types/api';
 import { mockRequest } from './mock-data';
@@ -119,6 +120,7 @@ export const isUsingMockData = process.env.EXPO_PUBLIC_API_MOCK === 'true';
 let accessToken: string | null = null;
 export function setAccessToken(token: string | null): void {
   accessToken = token;
+  void routeSession.setToken(token);
 }
 
 export const apiRequest = createApiClient({
@@ -126,3 +128,15 @@ export const apiRequest = createApiClient({
   mock: isUsingMockData,
   getAccessToken: () => accessToken,
 });
+
+// Identity comes from the current API, never from unverified token claims.
+const routeSession = createRouteSession(async (token) => {
+  const { data } = await apiRequest('get', '/user/me', { accessToken: token });
+  if (data.emailVerified !== true || (data.role !== 'user' && data.role !== 'admin')) {
+    throw new Error('Unverified account.');
+  }
+  return data;
+});
+export const getRouteSession = routeSession.getSnapshot;
+export const subscribeRouteSession = routeSession.subscribe;
+export const retryRouteSession = routeSession.retry;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking, Pressable, ScrollView, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -42,6 +42,7 @@ export function MapScreen({
   const { stops } = itinerary;
   const [index, setIndex] = useState(Math.min(initialIndex, Math.max(0, stops.length - 1)));
   const [fitKey, setFitKey] = useState(0);
+  const [sheetHeight, setSheetHeight] = useState(SHEET_INSET);
   const [following, setFollowing] = useState(initialIndex > 0);
 
   const current = stops[index];
@@ -75,7 +76,7 @@ export function MapScreen({
       focusedId={following ? (current?.id ?? null) : null}
       onSelect={(point) => goTo(stops.findIndex((stop) => stop.id === point.id))}
       fitKey={fitKey}
-      inset={isDesktop ? undefined : { top: insets.top + 56, bottom: SHEET_INSET }}
+      inset={isDesktop ? undefined : { top: insets.top + 56, bottom: sheetHeight }}
       style={{ flex: 1 }}
     />
   );
@@ -91,7 +92,8 @@ export function MapScreen({
     : '';
 
   const panel = current ? (
-    <View style={{ gap: theme.spacing.md }}>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: theme.spacing.md }}
+      style={{ maxHeight: 400 }}>
       {/* One segment per stop; the ones walked so far are filled. */}
       <View style={{ flexDirection: 'row', gap: theme.spacing.xs }}>
         {stops.map((stop, position) => (
@@ -109,9 +111,6 @@ export function MapScreen({
 
       <Text variant="eyebrow" color="eyebrow">
         {format(t.route.stopCounter, { position: index + 1, total: stops.length })}
-        {current.walkMinutesFromPrevious
-          ? ` · ${format(t.route.walk, { minutes: current.walkMinutesFromPrevious })}`
-          : ''}
       </Text>
 
       <Pressable
@@ -155,15 +154,14 @@ export function MapScreen({
       </View>
 
       <View style={{ flexDirection: 'row', gap: theme.spacing.md }}>
-        <Button label={t.route.openInMaps} onPress={openInMaps} style={{ flex: 1 }} />
+        <Button label={t.route.openInMaps} variant="outline" onPress={openInMaps} style={{ flex: 1, paddingHorizontal: theme.spacing.sm }} />
         <Button
           label={isLast ? t.route.finish : t.route.nextStop}
-          variant="outline"
           onPress={isLast ? back : () => goTo(index + 1)}
-          style={{ flex: 1 }}
+          style={{ flex: 1, paddingHorizontal: theme.spacing.sm }}
         />
       </View>
-    </View>
+    </ScrollView>
   ) : null;
 
   const itineraryPill = (
@@ -223,7 +221,7 @@ export function MapScreen({
             width: SIDE_PANEL,
             padding: theme.spacing['2xl'],
             gap: theme.spacing.xl,
-            backgroundColor: theme.colors.surface,
+            backgroundColor: theme.colors.background,
             borderLeftWidth: 1,
             borderLeftColor: theme.colors.border,
           }}
@@ -259,14 +257,14 @@ export function MapScreen({
         {recenterButton}
       </View>
 
-      <View
+      <View onLayout={(event) => setSheetHeight(event.nativeEvent.layout.height)}
         style={{
           position: 'absolute',
           left: 0,
           right: 0,
           bottom: 0,
           zIndex: 1000,
-          backgroundColor: theme.colors.surface,
+          backgroundColor: theme.colors.background,
           borderTopLeftRadius: theme.radius.xl,
           borderTopRightRadius: theme.radius.xl,
           paddingHorizontal: theme.spacing.xl,

@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
-import { useSelectedCity } from '@/context/city';
 import { useLayout } from '@/hooks/use-layout';
 import { useI18n } from '@/i18n';
 import { layout, useTheme } from '@/theme';
@@ -12,6 +11,7 @@ export interface WizardLayoutProps {
   step: 1 | 2 | 3 | 4;
   title: string;
   subtitle: string;
+  subtitleAction?: ReactNode;
   children: ReactNode;
   /** Line above the button ("2 selected: Sightseeing, Food"). */
   note?: string;
@@ -27,6 +27,7 @@ export function WizardLayout({
   step,
   title,
   subtitle,
+  subtitleAction,
   children,
   note,
   error,
@@ -34,24 +35,17 @@ export function WizardLayout({
 }: WizardLayoutProps) {
   const theme = useTheme();
   const { t, format } = useI18n();
-  const { city } = useSelectedCity();
   const { isWide, gutter } = useLayout();
   const insets = useSafeAreaInsets();
 
   const header = (
     <View style={{ gap: theme.spacing.sm }}>
       <Text variant="bodyStrong" style={{ fontSize: 13 }}>
-        {format(t.plan.stepOf, { step, city: city?.name ?? '' })}
+        {format(t.plan.stepOf, { step, stage: [t.home.stepCity, t.home.stepInterests, t.home.stepBudget, t.home.stepTime][step - 1] })}
       </Text>
-      <View style={{ height: 4, borderRadius: 2, backgroundColor: theme.colors.border }}>
-        <View
-          style={{
-            width: `${(step / 4) * 100}%`,
-            height: 4,
-            borderRadius: 2,
-            backgroundColor: theme.colors.accent,
-          }}
-        />
+      <View style={{ flexDirection: 'row', gap: theme.spacing.xs }}>
+        {[1, 2, 3, 4].map((stage) => <View key={stage} style={{ flex: 1, height: 3,
+          backgroundColor: stage < step ? theme.colors.textMuted : stage === step ? theme.colors.accent : theme.colors.border }} />)}
       </View>
     </View>
   );
@@ -63,7 +57,7 @@ export function WizardLayout({
           {error}
         </Text>
       ) : note ? (
-        <Text variant="caption" color="textMuted" align="center">
+        <Text variant="caption" color="textMuted">
           {note}
         </Text>
       ) : null}
@@ -80,10 +74,11 @@ export function WizardLayout({
     <View style={{ gap: theme.spacing.xl }}>
       {header}
       <View style={{ gap: theme.spacing.xs }}>
-        <Text variant="display">{title}</Text>
-        <Text variant="body" color="textMuted">
-          {subtitle}
-        </Text>
+        <Text variant="screenTitle">{title}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
+          <Text variant="body" color="textMuted" style={{ flex: 1 }}>{subtitle}</Text>
+          {subtitleAction}
+        </View>
       </View>
       {children}
     </View>
@@ -121,7 +116,8 @@ export function WizardLayout({
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={88} style={{ flex: 1, backgroundColor: theme.colors.background }}>
       <ScrollView
         contentContainerStyle={{
           // The stack header above already clears the status bar.
@@ -129,6 +125,7 @@ export function WizardLayout({
           paddingHorizontal: gutter,
           paddingBottom: theme.spacing['2xl'],
         }}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         {body}
@@ -142,6 +139,6 @@ export function WizardLayout({
       >
         {footer}
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }

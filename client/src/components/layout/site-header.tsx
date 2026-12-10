@@ -44,7 +44,7 @@ export function SiteHeader() {
           backdropFilter: 'blur(12px)',
           transitionProperty: 'height, box-shadow, border-color',
           transitionDuration: `${theme.motion.base}ms`,
-          boxShadow: scrolled ? '0 6px 20px rgba(31, 40, 32, 0.08)' : 'none',
+          boxShadow: scrolled ? '0 6px 20px rgba(41, 41, 41, 0.08)' : 'none',
         }),
       ]}
     >

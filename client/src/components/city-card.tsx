@@ -44,7 +44,7 @@ export function CityCard({ city }: CityCardProps) {
         </Text>
       </View>
 
-      <Ionicons name="chevron-forward" size={20} color={theme.colors.textSubtle} />
+      <Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />
     </Card>
   );
 }

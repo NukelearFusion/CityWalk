@@ -24,7 +24,7 @@ export function useLayout(): Layout {
   const { width } = useWindowDimensions();
 
   if (Platform.OS !== 'web' || width < breakpoints.tablet) {
-    return { breakpoint: 'phone', isWide: false, isDesktop: false, gutter: spacing.xl };
+    return { breakpoint: 'phone', isWide: false, isDesktop: false, gutter: spacing['2xl'] };
   }
 
   if (width < breakpoints.desktop) {

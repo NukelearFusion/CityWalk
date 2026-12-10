@@ -21,9 +21,9 @@ export const spacing = {
 } as const;
 
 export const radius = {
-  sm: 8,
-  md: 12,
-  lg: 18,
+  sm: 4,
+  md: 6,
+  lg: 8,
   xl: 24,
   full: 999,
 } as const;
@@ -35,11 +35,11 @@ export const radius = {
  * fonts, so the variants below never set it.
  */
 export const fonts = {
-  display: 'Fraunces_600SemiBold',
-  regular: 'DMSans_400Regular',
-  medium: 'DMSans_500Medium',
-  semibold: 'DMSans_600SemiBold',
-  bold: 'DMSans_700Bold',
+  display: 'Nunito_800ExtraBold',
+  regular: 'Manrope_400Regular',
+  medium: 'Manrope_500Medium',
+  semibold: 'Manrope_600SemiBold',
+  bold: 'Manrope_700Bold',
 } as const;
 
 interface TypeStyle {
@@ -51,15 +51,18 @@ interface TypeStyle {
 }
 
 /**
- * Type scale with fixed roles: the serif carries headlines only, everything
+ * Type scale with fixed roles: Nunito carries headlines only, everything
  * the user reads or taps is set in the sans.
  */
 export const typography = {
   /** Desktop hero headline. */
   displayXL: { fontFamily: fonts.display, fontSize: 52, lineHeight: 56, letterSpacing: -1 },
-  display: { fontFamily: fonts.display, fontSize: 32, lineHeight: 36, letterSpacing: -0.5 },
-  title: { fontFamily: fonts.display, fontSize: 24, lineHeight: 29, letterSpacing: -0.3 },
-  heading: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22 },
+  display: { fontFamily: fonts.display, fontSize: 36, lineHeight: 38, letterSpacing: -0.5 },
+  categoryTitle: { fontFamily: fonts.display, fontSize: 26, lineHeight: 30 },
+  sectionTitle: { fontFamily: fonts.display, fontSize: 20, lineHeight: 26 },
+  screenTitle: { fontFamily: fonts.display, fontSize: 32, lineHeight: 34, letterSpacing: -0.3 },
+  title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 30, letterSpacing: -0.3 },
+  heading: { fontFamily: fonts.display, fontSize: 16, lineHeight: 22 },
   body: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22 },
   bodyStrong: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22 },
   caption: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18 },
@@ -95,57 +98,52 @@ export interface ColorScheme {
   border: string;
   text: string;
   textMuted: string;
-  textSubtle: string;
-  /** Forest green: primary buttons, active states, the route path. */
+  /** Brand red: primary buttons, active states, the route path. */
   accent: string;
   accentPressed: string;
   onAccent: string;
-  /** Pale green fill for selected cards and soft badges. */
+  /** Soft red fill for selected cards and soft badges. */
   accentSoft: string;
-  accentSoftText: string;
-  /** Terracotta: the one call to action per screen and the stop markers. */
-  cta: string;
-  ctaPressed: string;
-  onCta: string;
   /** Terracotta text on light backgrounds (kickers, progress labels). */
   eyebrow: string;
+  /** Secondary green for completion and positive feedback. */
+  success: string;
   danger: string;
   dangerSoft: string;
   skeleton: string;
   /** Translucent header background on the web. */
   headerGlass: string;
+  scrim: string;
 }
 
 export const colors: ColorScheme = {
-  background: '#F6F4EF',
+  background: '#FAF9F6',
   surface: '#FFFFFF',
-  surfaceMuted: '#EEE8DC',
-  border: '#E6E1D6',
-  text: '#1E1E1C',
-  textMuted: '#6B6A64',
-  textSubtle: '#9C9A92',
-  accent: '#1F5C47',
-  accentPressed: '#184A39',
+  surfaceMuted: '#EAE7E1',
+  border: '#D9D4CA',
+  text: '#292929',
+  // Slightly darkened from #77746E for AA contrast on warm paper.
+  textMuted: '#74716B',
+  accent: '#AD4034',
+  accentPressed: '#8F3027',
   onAccent: '#FFFFFF',
-  accentSoft: '#E4EDE7',
-  accentSoftText: '#1F5C47',
-  cta: '#D9805F',
-  ctaPressed: '#C46D4D',
-  onCta: '#2A1A12',
-  eyebrow: '#C0603F',
+  accentSoft: '#F4E7E3',
+  eyebrow: '#AD4034',
+  success: '#278253',
   danger: '#B3261E',
   dangerSoft: '#F9E3E1',
-  skeleton: '#E9E4DA',
-  headerGlass: 'rgba(246, 244, 239, 0.86)',
+  skeleton: '#EAE7E1',
+  headerGlass: 'rgba(250, 249, 246, 0.94)',
+  scrim: 'rgba(41, 41, 41, 0.35)',
 };
 
-/** Pastel placeholders standing in for photographs, one per kind of place. */
+/** Neutral architectural tones, one per kind of place. */
 export const tiles = {
-  sage: '#C6D9CC',
-  blush: '#EBC9BA',
-  sand: '#EADFC6',
-  stone: '#DAD5C3',
-  mint: '#D3E3D6',
+  sage: '#EAE7E1',
+  blush: '#EEDDD6',
+  sand: '#E4DFD5',
+  stone: '#D9D4CA',
+  mint: '#E3E7DE',
 } as const;
 
 export type TileTone = keyof typeof tiles;
@@ -157,14 +155,14 @@ export type TileTone = keyof typeof tiles;
 export const elevation = {
   none: {},
   card: {
-    shadowColor: '#1F2820',
-    shadowOpacity: 0.06,
+    shadowColor: '#292929',
+    shadowOpacity: 0.02,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 4 },
     elevation: 2,
   },
   raised: {
-    shadowColor: '#1F2820',
+    shadowColor: '#292929',
     shadowOpacity: 0.14,
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 10 },

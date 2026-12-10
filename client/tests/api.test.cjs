@@ -13,7 +13,7 @@ execFileSync(process.execPath, [
   require.resolve('typescript/bin/tsc'), '--target', 'ES2022',
   '--module', 'Node16', '--moduleResolution', 'node16', '--strict', '--skipLibCheck',
   '--types', 'node', '--rootDir', 'src', '--outDir', build,
-  'src/api/client.ts', 'src/api/presentation.ts', 'src/api/legacy.ts', 'src/lib/browse.ts', 'src/lib/generator.ts',
+  'src/api/client.ts', 'src/api/presentation.ts', 'src/api/legacy.ts', 'src/lib/browse.ts', 'src/lib/generator.ts', 'src/lib/budget.ts',
 ], { cwd: path.resolve(__dirname, '..'), stdio: 'inherit' });
 
 process.env.EXPO_PUBLIC_API_MOCK = 'true';
@@ -23,7 +23,7 @@ const { routeHref, placeHref, filterCuratedRoutes, itineraryFromRoute, itinerary
 const { routeFixture, generatedRouteFixtures } = require(path.join(build, 'api/mock-data.js'));
 const {
   validateGenerationRequest, buildGenerationRequest, GenerationValidationError,
-  createRouteGenerator, generationFailure, regenerationRequest, restoreGeneratorPreferences, WALKING_LIMITS,
+  createRouteGenerator, generationFailure, regenerationRequest, restoreGeneratorPreferences, WALKING_LIMITS, INTEREST_CATEGORY_IDS,
 } = require(path.join(build, 'lib/generator.js'));
 const legacy = require(path.join(build, 'api/legacy.js'));
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
@@ -360,8 +360,87 @@ test('direct resource navigation preserves opaque IDs and reports unavailable re
   assert.equal(itineraryFromRoute(withImage).stops[0].imageUrl, 'https://example.test/place.jpg');
 });
 
-test('unsupported legacy auth/saved features make no backend requests', async () => {
+test('unsupported legacy authentication makes no backend requests', async () => {
   assert.equal(await legacy.fetchMe(), null);
   await assert.rejects(legacy.signIn('example@test.pl', 'password'), { code: 'FEATURE_UNAVAILABLE' });
-  await assert.rejects(legacy.fetchSavedPlans(), { code: 'FEATURE_UNAVAILABLE' });
+});
+
+
+test('approved interests use real category IDs and discard retired wizard choices on restore', () => {
+  assert.deepEqual(INTEREST_CATEGORY_IDS, ['sightseeing', 'food', 'entertainment']);
+  const selected = restoreGeneratorPreferences({ categoryIds: [...INTEREST_CATEGORY_IDS, 'nature', 'MIXED', 'food'] });
+  assert.deepEqual(selected.categoryIds, INTEREST_CATEGORY_IDS);
+  assert.deepEqual(validateGenerationRequest({ ...preferences, categoryIds: [...INTEREST_CATEGORY_IDS] }), []);
+  // Nature is still valid transport data and must remain readable in existing routes.
+  assert.deepEqual(validateGenerationRequest({ ...preferences, categoryIds: ['nature'] }), []);
+});
+
+const { budgetAmount, restoreBudgetInput, validBudget, BUDGET_TIERS } = require(path.join(build, 'lib/budget.js'));
+
+test('only the active budget draft controls validation and route generation', async () => {
+  const input = { mode: 'custom', presetAmount: 150, customText: '' };
+  assert.equal(validBudget(budgetAmount(input)), false);
+  const preset = { ...input, mode: 'preset' };
+  assert.equal(budgetAmount(preset), 150);
+  assert.equal(validBudget(budgetAmount(preset)), true);
+  const custom = { ...preset, mode: 'custom', customText: '95' };
+  assert.equal(budgetAmount(custom), 95);
+  const request = buildGenerationRequest({ ...preferences, categoryIds: ['food'], maxMinutes: 105, budgetPln: budgetAmount(custom) });
+  assert.equal(request.budgetPln, 95);
+  assert.equal('budgetInput' in request, false);
+  assert.equal('people' in request, false);
+  assert.equal((await api.generateRoute(request)).statistics.estimatedCostPln, 95);
+  assert.equal(budgetAmount({ ...custom, mode: 'preset' }), 150);
+  assert.equal(budgetAmount(custom), 95);
+});
+
+test('budget presets preserve existing amounts, custom bounds and independent persisted drafts', () => {
+  assert.deepEqual(BUDGET_TIERS.map(({ amount }) => amount), [0, 100, 150, 300]);
+  for (const customText of ['', ' ', '-1', '1.5', '1e2', 'Infinity', '100001']) {
+    assert.equal(validBudget(budgetAmount({ mode: 'custom', presetAmount: 150, customText })), false, customText);
+  }
+  for (const amount of [0, 1, 100000]) {
+    const draft = { mode: 'custom', presetAmount: 300, customText: String(amount) };
+    assert.equal(budgetAmount(draft), amount);
+    assert.equal(validBudget(amount), true);
+    assert.deepEqual(restoreBudgetInput(JSON.parse(JSON.stringify(draft)), 150), draft);
+  }
+  assert.deepEqual(restoreBudgetInput(undefined, 95), { mode: 'custom', presetAmount: 150, customText: '95' });
+  assert.deepEqual(restoreBudgetInput(undefined, 100), { mode: 'preset', presetAmount: 100, customText: '100' });
+  const invalidDraft = { mode: 'custom', presetAmount: 150, customText: '' };
+  assert.deepEqual(restoreBudgetInput(invalidDraft, 150), invalidDraft);
+  assert.equal(validBudget(budgetAmount(restoreBudgetInput(invalidDraft, 150))), false);
+});
+
+test('timeline and map receive the same position order without mutating API resources', () => {
+  const source = generatedRouteFixtures[0];
+  const reversed = { ...source, stops: [...source.stops].reverse() };
+  const itinerary = itineraryFromGeneratedRoute(reversed);
+  assert.deepEqual(itinerary.stops.map(({ position }) => position), [1, 2]);
+  assert.deepEqual(reversed.stops.map(({ position }) => position), [2, 1]);
+  assert.deepEqual(itinerary.geometry, source.geometry);
+  assert.equal(itinerary.stops[1].name, source.stops[1].place.name);
+});
+
+
+test('English and Polish retain the same translation keys and interpolation placeholders', () => {
+  const { readFileSync } = require('node:fs');
+  const { runInNewContext } = require('node:vm');
+  const ts = require('typescript');
+  const source = readFileSync(path.resolve(__dirname, '../src/i18n/translations.ts'), 'utf8');
+  const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const output = {};
+  runInNewContext(compiled, { exports: output });
+  const placeholders = (message) => [...message.matchAll(/%\{(\w+)\}/g)].map((match) => match[1]).sort();
+  const compare = (en, pl, prefix = '') => {
+    assert.deepEqual(Object.keys(en).sort(), Object.keys(pl).sort(), prefix);
+    for (const key of Object.keys(en)) {
+      if (typeof en[key] === 'string') {
+        assert.ok(pl[key].length > 0, `${prefix}.${key}`);
+        assert.deepEqual(placeholders(en[key]), placeholders(pl[key]), `${prefix}.${key}`);
+      } else compare(en[key], pl[key], `${prefix}.${key}`);
+    }
+  };
+  compare(output.catalogues.en, output.catalogues.pl);
+  assert.match(output.catalogues.pl.home.subtitle, /ł/);
 });

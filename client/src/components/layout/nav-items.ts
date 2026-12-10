@@ -14,7 +14,7 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { name: 'index', href: '/', icon: 'home', label: (t) => t.tabs.home },
   { name: 'explore', href: '/explore', icon: 'explore', label: (t) => t.tabs.explore },
-  { name: 'my-route', href: '/my-route', icon: 'route', label: (t) => t.tabs.myRoute },
+  { name: 'my-route', href: '/my-route', icon: 'route', label: (t) => t.tabs.myRoutes },
   { name: 'saved', href: '/saved', icon: 'saved', label: (t) => t.tabs.saved },
 ];
 

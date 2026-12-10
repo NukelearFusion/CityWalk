@@ -1,53 +1,34 @@
-import { View } from 'react-native';
-import { Card } from '@/components/ui/card';
+import { Pressable, View } from 'react-native';
 import { Text } from '@/components/ui/text';
-import { Tile } from '@/components/ui/tile';
-import { useTheme, type TileTone } from '@/theme';
+import { useTheme } from '@/theme';
 import { StopNumber } from './stop-number';
 
 export interface StopRowProps {
   position: number;
   name: string;
-  /** "Sightseeing · 45 min" */
   meta: string;
-  /** "Free", "~40 zł"; omitted when the cost is unknown. */
   price?: string;
-  tone: TileTone;
-  selected?: boolean;
-  onPress?: () => void;
+  last: boolean;
+  onPress: () => void;
 }
 
-/** One stop of an itinerary: number, tile, name and meta, price on the right. */
-export function StopRow({ position, name, meta, price, tone, selected, onPress }: StopRowProps) {
+/** Each segment joins the next numbered stop, forming one continuous route. */
+export function StopRow({ position, name, meta, price, last, onPress }: StopRowProps) {
   const theme = useTheme();
-
   return (
-    <Card
-      onPress={onPress}
-      selected={selected}
-      accessibilityLabel={`${position}. ${name}`}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: theme.spacing.md,
-        padding: theme.spacing.md,
-      }}
-    >
-      <StopNumber position={position} />
-      <Tile tone={tone} size={52} />
-
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text variant="heading" numberOfLines={2}>
-          {name}
-        </Text>
-        {meta ? (
-          <Text variant="caption" color="textMuted" numberOfLines={1}>
-            {meta}
-          </Text>
-        ) : null}
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${position}. ${name}`}
+      style={({ pressed }) => ({ flexDirection: 'row', gap: theme.spacing.md,
+        minHeight: 72, opacity: pressed ? 0.65 : 1 })}>
+      <View style={{ width: 28, alignItems: 'center' }}>
+        {!last ? <View style={{ position: 'absolute', top: 14, bottom: -14,
+          width: 2, backgroundColor: theme.colors.accent, opacity: 0.35 }} /> : null}
+        <StopNumber position={position} />
       </View>
-
-      {price ? <Text variant="bodyStrong">{price}</Text> : null}
-    </Card>
+      <View style={{ flex: 1, gap: theme.spacing.xs, paddingBottom: theme.spacing.xl }}>
+        <Text variant="bodyStrong">{name}</Text>
+        {meta ? <Text variant="caption" color="textMuted">{meta}</Text> : null}
+      </View>
+      {price ? <Text variant="caption" style={{ fontFamily: theme.fonts.bold, maxWidth: '25%' }}>{price}</Text> : null}
+    </Pressable>
   );
 }

@@ -5,7 +5,7 @@ import { ErrorState, LoadingState } from '@/components/ui/state-view';
 import { useRouteDetails } from '@/api/queries';
 import { ApiError } from '@/api/client';
 import { useI18n } from '@/i18n';
-import { itineraryFromRoute } from '@/lib/itinerary';
+import { itineraryFromRoute } from '@/lib/browse';
 import type { CuratedRoute } from '@/types/api';
 import type { Itinerary } from '@/types/itinerary';
 

@@ -1,194 +1,92 @@
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CityGeometry } from '@/components/city-geometry';
 import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { EmptyState } from '@/components/ui/state-view';
 import { Text } from '@/components/ui/text';
-import { CategoryBadges } from '@/components/category-badges';
 import { useLayout } from '@/hooks/use-layout';
 import { useI18n } from '@/i18n';
-import { formatHours } from '@/lib/format';
-import { stopTone } from '@/lib/itinerary';
+import { formatDuration } from '@/lib/format';
 import { placeHref } from '@/lib/browse';
 import { stopKind, stopPrice } from '@/lib/stop-format';
 import { useTheme } from '@/theme';
-import type { Itinerary } from '@/types/itinerary';
+import type { Itinerary, ItineraryStop } from '@/types/itinerary';
 
-const HERO_HEIGHT = 300;
-
-/** Detail of one stop (spec 4.1.7 — View Point of Interest), per the mockup. */
-export function StopScreen({ itinerary, position }: { itinerary: Itinerary; position: number }) {
+/** Shared presentation for embedded itinerary stops and independent Place resources. */
+export function PlaceDetails({ stop, eyebrow, back, backLabel, showPlaceLink = false }: {
+  stop: ItineraryStop;
+  eyebrow?: string;
+  back: () => void;
+  backLabel: string;
+  showPlaceLink?: boolean;
+}) {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const i18n = useI18n();
+  const { t } = i18n;
+  const { isDesktop } = useLayout();
+  const router = useRouter();
+  const metadata = [
+    { label: t.place.address, value: stop.address },
+    { label: t.place.visit, value: stop.visitMinutes === undefined ? undefined : formatDuration(stop.visitMinutes, i18n) },
+    { label: t.place.cost, value: stopPrice(stop, i18n) },
+  ].filter((item) => item.value !== undefined && item.value !== '');
+
+  const hero = (
+    <View style={{ height: isDesktop ? 440 : 290, overflow: 'hidden', backgroundColor: theme.colors.surfaceMuted }}>
+      {stop.imageUrl ? <Image source={{ uri: stop.imageUrl }} accessibilityLabel={stop.name} contentFit="cover" style={{ flex: 1 }} />
+        : <CityGeometry style={{ flex: 1 }} />}
+      <IconButton icon="chevron-back" accessibilityLabel={backLabel} onPress={back}
+        style={{ position: 'absolute', top: theme.spacing['2xl'], left: theme.spacing['2xl'] }} />
+    </View>
+  );
+  const body = (
+    <View style={{ gap: theme.spacing.lg }}>
+      {eyebrow ? <Text variant="eyebrow" color="accent">{eyebrow}</Text> : null}
+      <Text variant={isDesktop ? 'displayXL' : 'display'} accessibilityRole="header">{stop.name}</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1, borderTopColor: theme.colors.text,
+        borderBottomWidth: 1, borderBottomColor: theme.colors.border }}>
+        {metadata.map(({ label, value }, index) => (
+          <View key={label} style={{ flex: index === 0 ? 1.5 : 1, minWidth: 80, gap: theme.spacing.xs,
+            paddingVertical: theme.spacing.md, paddingHorizontal: index === 0 ? 0 : theme.spacing.md,
+            borderLeftWidth: index === 0 ? 0 : 1, borderLeftColor: theme.colors.border }}>
+            <Text variant="label" color="textMuted">{label}</Text>
+            <Text variant="caption" style={{ fontFamily: theme.fonts.semibold }}>{value}</Text>
+          </View>
+        ))}
+      </View>
+      {stop.description ? <Text variant="body">{stop.description}</Text> : null}
+      {showPlaceLink ? <Button label={t.place.details} onPress={() => router.push(placeHref(stop.id))} variant="outline" /> : null}
+    </View>
+  );
+  const action = <Button label={backLabel} size="lg" onPress={back} />;
+
+  return (
+    <Page edgeTop contentStyle={isDesktop ? undefined : { marginHorizontal: -theme.spacing['2xl'], width: 'auto', alignSelf: 'stretch' }}
+      footer={isDesktop ? undefined : <View style={{ padding: theme.spacing['2xl'], paddingBottom: Math.max(insets.bottom, theme.spacing['2xl']) }}>{action}</View>}>
+      {isDesktop ? (
+        <View style={{ flexDirection: 'row', gap: theme.spacing['4xl'] }}>
+          <View style={{ width: '42%' }}>{hero}</View>
+          <View style={{ flex: 1, gap: theme.spacing['3xl'] }}>{body}{action}</View>
+        </View>
+      ) : <>{hero}<View style={{ padding: theme.spacing['2xl'] }}>{body}</View></>}
+    </Page>
+  );
+}
+
+export function StopScreen({ itinerary, position }: { itinerary: Itinerary; position: number }) {
   const i18n = useI18n();
   const { t, format } = i18n;
   const router = useRouter();
-  const { isDesktop } = useLayout();
-  const insets = useSafeAreaInsets();
-
   const stop = itinerary.stops.find((candidate) => candidate.position === position);
   const back = () => router.replace(itinerary.backHref as Href);
-
-  if (!stop) {
-    return (
-      <Page edgeTop>
-        <EmptyState
-          icon="help-circle-outline"
-          title={t.common.notFoundTitle}
-          body={t.common.notFoundBody}
-          action={{ label: t.route.backToRoute, onPress: back }}
-        />
-      </Page>
-    );
-  }
-
-  const tone = theme.tiles[stopTone(stop, itinerary)];
-  const kind = stopKind(stop, itinerary, i18n);
-  const eyebrow = [
-    kind,
-    format(t.route.stopCounter, { position: stop.position, total: itinerary.stops.length }),
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  const pills = [
-    stop.visitMinutes !== undefined ? formatHours(stop.visitMinutes, i18n) : null,
-    stopPrice(stop, i18n),
-  ].filter((pill): pill is string => Boolean(pill));
-
-  const body = (
-    <View style={{ gap: theme.spacing.md }}>
-      <Text variant="eyebrow" color="eyebrow">
-        {eyebrow}
-      </Text>
-      <Text variant={isDesktop ? 'displayXL' : 'display'}>{stop.name}</Text>
-      {stop.categoryIds ? <CategoryBadges categoryIds={stop.categoryIds} /> : null}
-      {stop.imageUrl ? <Image source={{ uri: stop.imageUrl }} accessibilityLabel={stop.name}
-        contentFit="cover" style={{ height: HERO_HEIGHT, borderRadius: theme.radius.lg }} /> : null}
-      {stop.address ? (
-        <Text variant="body" color="textMuted">
-          {stop.address}
-        </Text>
-      ) : null}
-
-      {pills.length > 0 ? (
-        <View style={{ flexDirection: 'row', gap: theme.spacing.sm }}>
-          {pills.map((pill) => (
-            <View
-              key={pill}
-              style={{
-                paddingHorizontal: theme.spacing.lg,
-                paddingVertical: theme.spacing.sm,
-                borderRadius: theme.radius.full,
-                backgroundColor: theme.colors.surface,
-                ...theme.elevation.card,
-              }}
-            >
-              <Text variant="bodyStrong">{pill}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      {stop.description ? (
-        <Text variant="body" style={{ fontSize: 16, lineHeight: 24 }}>
-          {stop.description}
-        </Text>
-      ) : null}
-
-      {stop.reason ? (
-        <View
-          style={{
-            padding: theme.spacing.lg,
-            borderRadius: theme.radius.md,
-            backgroundColor: theme.colors.surfaceMuted,
-            gap: theme.spacing.xs,
-          }}
-        >
-          <Text variant="bodyStrong">{t.route.whyTitle}</Text>
-          <Text variant="body" color="textMuted">
-            {stop.reason}
-          </Text>
-        </View>
-      ) : null}
-      {itinerary.categoryIds ? (
-        <Button label={t.place.details} onPress={() => router.push(placeHref(stop.id))} variant="outline" />
-      ) : null}
-    </View>
-  );
-
-  if (isDesktop) {
-    return (
-      <Page>
-        <View style={{ flexDirection: 'row', gap: theme.spacing['4xl'], alignItems: 'stretch' }}>
-          <View
-            style={{
-              width: 440,
-              minHeight: 440,
-              borderRadius: theme.radius.xl,
-              backgroundColor: tone,
-              padding: theme.spacing.lg,
-            }}
-          >
-            <IconButton
-              icon="chevron-back"
-              accessibilityLabel={t.route.backToRoute}
-              onPress={back}
-            />
-          </View>
-          <View style={{ flex: 1, gap: theme.spacing['2xl'], justifyContent: 'space-between' }}>
-            {body}
-            <Button
-              label={t.route.backToRoute}
-              size="lg"
-              onPress={back}
-              style={{ maxWidth: 360 }}
-            />
-          </View>
-        </View>
-      </Page>
-    );
-  }
-
-  return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
-        <View style={{ height: HERO_HEIGHT, backgroundColor: tone }}>
-          <IconButton
-            icon="chevron-back"
-            accessibilityLabel={t.route.backToRoute}
-            onPress={back}
-            style={{
-              position: 'absolute',
-              top: insets.top + theme.spacing.md,
-              left: theme.spacing.xl,
-            }}
-          />
-        </View>
-        <View
-          style={{
-            flexGrow: 1,
-            marginTop: -theme.spacing['2xl'],
-            borderTopLeftRadius: theme.radius.xl,
-            borderTopRightRadius: theme.radius.xl,
-            backgroundColor: theme.colors.background,
-            padding: theme.spacing.xl,
-            paddingTop: theme.spacing['2xl'],
-          }}
-        >
-          {body}
-        </View>
-      </ScrollView>
-      <View
-        style={{
-          paddingHorizontal: theme.spacing.xl,
-          paddingTop: theme.spacing.md,
-          paddingBottom: Math.max(insets.bottom, theme.spacing.lg),
-        }}
-      >
-        <Button label={t.route.backToRoute} size="lg" onPress={back} />
-      </View>
-    </View>
-  );
+  if (!stop) return <Page edgeTop><EmptyState icon="help-circle-outline" title={t.common.notFoundTitle}
+    body={t.common.notFoundBody} action={{ label: t.route.backToRoute, onPress: back }} /></Page>;
+  const kind = stopKind(stop, i18n);
+  return <PlaceDetails stop={stop} back={back} backLabel={t.route.backToRoute} showPlaceLink
+    eyebrow={[format(t.route.stopCounter, { position, total: itinerary.stops.length }), kind].filter(Boolean).join(' · ')} />;
 }

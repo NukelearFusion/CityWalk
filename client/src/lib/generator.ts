@@ -2,6 +2,8 @@ import type { FieldIssue, GenerateRouteRequest, GeneratedRoute, WalkingIntensity
 import type { ApiError } from '../api/transport';
 
 export const CATEGORY_IDS = ['sightseeing', 'food', 'entertainment', 'nature'] as const satisfies readonly GenerateRouteRequest['categoryIds'][number][];
+/** Approved wizard choices; the transport contract still supports nature for existing data. */
+export const INTEREST_CATEGORY_IDS = ['sightseeing', 'food', 'entertainment'] as const satisfies readonly GenerateRouteRequest['categoryIds'][number][];
 export const WALKING_INTENSITIES = ['low', 'medium', 'high'] as const satisfies readonly WalkingIntensity[];
 export const WALKING_LIMITS: Record<WalkingIntensity, number> = { low: 3000, medium: 6000, high: 10000 };
 
@@ -105,7 +107,7 @@ export function generationFailure(error: unknown): GenerationFailure {
 export function restoreGeneratorPreferences(value: unknown): GeneratorPreferences {
   const saved = isRecord(value) ? value : {};
   const savedCategories = Array.isArray(saved.categoryIds) ? saved.categoryIds : [];
-  const categories = CATEGORY_IDS.filter((id) => savedCategories.includes(id));
+  const categories = INTEREST_CATEGORY_IDS.filter((id) => savedCategories.includes(id));
   return {
     categoryIds: categories,
     budgetPln: isInteger(saved.budgetPln, 0, 100000) ? saved.budgetPln : DEFAULT_GENERATOR_PREFERENCES.budgetPln,

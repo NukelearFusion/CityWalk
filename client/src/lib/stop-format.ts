@@ -1,18 +1,17 @@
 import type { I18n } from '@/i18n';
-import type { Itinerary, ItineraryStop } from '@/types/itinerary';
+import type { ItineraryStop } from '@/types/itinerary';
 import { formatHours } from './format';
 
-/** "Food" — the stop's own category, or the theme of its route. */
-export function stopKind(stop: ItineraryStop, itinerary: Itinerary, { t }: I18n): string | null {
+/** "Food" — the stop's actual API categories. */
+export function stopKind(stop: ItineraryStop, { t }: I18n): string | null {
   if (stop.categoryIds?.length) return stop.categoryIds.map((id) => t.apiCategories[id]).join(' · ');
-  if (stop.category) return t.stopCategories[stop.category];
-  return itinerary.routeCategory ? t.categories[itinerary.routeCategory] : null;
+  return null;
 }
 
 /** "Food · 40 min"; falls back to the description when no metadata exists. */
-export function stopMeta(stop: ItineraryStop, itinerary: Itinerary, i18n: I18n): string {
+export function stopMeta(stop: ItineraryStop, i18n: I18n): string {
   const parts = [
-    stopKind(stop, itinerary, i18n),
+    stopKind(stop, i18n),
     stop.visitMinutes !== undefined ? formatHours(stop.visitMinutes, i18n) : null,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(' · ') : stop.description;

@@ -1,5 +1,5 @@
-import type { CategoryId, CuratedRoute, CuratedRouteSummary, GeneratedRoute } from '../types/api';
-import type { Itinerary } from '../types/itinerary';
+import type { CategoryId, CuratedRoute, CuratedRouteSummary, GeneratedRoute, Place } from '../types/api';
+import type { Itinerary, ItineraryStop } from '../types/itinerary';
 
 export const routeHref = (routeId: string) => `/route/${encodeURIComponent(routeId)}` as const;
 export const placeHref = (placeId: string) => `/place/${encodeURIComponent(placeId)}` as const;
@@ -34,11 +34,15 @@ function routeItinerary(route: GeneratedRoute, backHref: string): Itinerary {
   return {
     backHref, title: route.title, cityName: route.city.name,
     geometry: route.geometry, categoryIds: route.categoryIds,
-    stops: route.stops.map(({ position, place }) => ({
-      id: place.id, position, name: place.name, description: place.description,
-      latitude: place.latitude, longitude: place.longitude, address: place.address,
-      categoryIds: place.categoryIds, imageUrl: place.imageUrl,
-      visitMinutes: place.visitDurationMinutes, costPln: place.estimatedCostPln,
-    })),
+    stops: [...route.stops].sort((a, b) => a.position - b.position).map(({ position, place }) => stopFromPlace(place, position)),
+  };
+}
+
+export function stopFromPlace(place: Place, position: number): ItineraryStop {
+  return {
+    id: place.id, position, name: place.name, description: place.description,
+    latitude: place.latitude, longitude: place.longitude, address: place.address,
+    categoryIds: place.categoryIds, imageUrl: place.imageUrl,
+    visitMinutes: place.visitDurationMinutes, costPln: place.estimatedCostPln,
   };
 }
