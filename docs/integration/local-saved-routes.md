@@ -1,57 +1,74 @@
-# Local saved routes and targeted UI updates — 2026-12-09
+# Route history and bookmarks — 2026-12-09
 
-The approved Trasa design is preserved. Brick red remains the primary action and map color. The centralized `success` token (`#278253`) marks Home instructions, completed wizard steps, selection checks and saved feedback.
+This corrects the earlier conflation of generation history with explicit saves. My Routes and Saved Routes are separate destinations using the existing typography, tokens, list styling and cross-platform dialogs.
 
-## Persistence audit
+## API and authentication audit
 
-- `docs/api/openapi.yaml`: `POST /route-generator` returns an ephemeral `GeneratedRoute` without a persistent ID or generated-route history/save/list operations. It accepts a per-person `budgetPln`; no group scope/size exists.
-- The current auth contract uses Bearer access tokens. The client transport supports tokens, but the client sign-in/register bridge remains disconnected.
-- `server/apps/api/src/modules/saved-plans/router.ts` is historical cookie-authenticated Express persistence. It accepts legacy stop IDs and planner interests/people, rebuilds statistics and stop data, and does not preserve the current response's geometry. It cannot losslessly store current API snapshots. Legacy favorites refer to curated routes and are a different resource.
-- No backend endpoints, schemas, authentication flows or route-generation requests were changed.
+- `docs/api/openapi.yaml`, `POST /route-generator`: ephemeral `GeneratedRoute`, no persistent route ID, history or save/list operations. It explicitly does not persist generation results. Public curated routes can be fetched through `/routes` and `/routes/{routeId}`.
+- The current auth contract uses Bearer access tokens and `GET /user/me` for authoritative identity. Existing client `setAccessToken` stores only an in-memory token. Client sign-in/register forms are still disconnected compatibility scaffolding; this change does not implement full registration, verification, refresh or secure session persistence.
+- Historical Express `/saved-plans` uses cookie auth, old RouteStop IDs/interests/people, recomputes statistics and omits current API geometry. `/favorites` references curated routes using the legacy model. Neither supports lossless generated snapshots, current auth, or generation history. Reusing these would silently mix incompatible contracts.
+- No backend endpoints, schemas, API-generated types, public resource deletion, or generation request bodies were changed. Authenticated fallback remains local, without cloud sync.
 
-Explicit saves use the existing AsyncStorage/localStorage infrastructure under `trasa.saved-routes.v1`, exposed through React Query. Each entry contains an independent deep copy of the complete route response (including ordered embedded Places, geometry, statistics and curated metadata when present), the successful generation request when available, a local ID and actual save timestamp. Active generation preferences/current route use separate existing keys.
+## Shared representation and independent collections
 
-Identical full snapshots deduplicate, including reordered object keys. Changed route data remains a distinct saved version. Read/modify/write operations serialize within one app runtime; this is not cross-tab transactional storage. Query cache updates occur after successful writes. Read/write failures are visible; malformed collections are not silently replaced. Regeneration changes only the active route. Individual deletion does not affect other saved snapshots.
+`lib/route-library.ts` maintains one versioned document per owner:
 
-These routes are device/browser-local, without account or cross-device synchronization. Clearing app/site data removes them. UI and README state this limitation. A future backend save API must support complete snapshots and the current authentication contract before replacing this store.
+| Field | Contents |
+| --- | --- |
+| `routes` | Unique local IDs and complete immutable API route snapshots |
+| `history` | Independent generation-event IDs, route references, actual generation timestamps, exact successful requests |
+| `bookmarks` | Independent bookmark IDs, route references, save timestamps and available successful requests |
 
-## UI and cleanup
+Every successful generation/regeneration creates a history event before the flow completes. Identical results of separate generations remain separate events but share snapshot data. Only a successful result is recorded; failed requests, canceled confirmations, suppressed double submissions and results arriving after an account switch are excluded. History sorts by actual timestamp, newest first. Opening any existing route does not record history.
 
-- Route header overflow contains Save route and, when successful generation preferences exist, Regenerate route. Curated routes can be saved without inventing preferences. Start Route is the only primary footer action.
-- A single cross-platform modal switches from overflow to explicit regeneration confirmation. Cancel does not invoke generation. Deletion also requires confirmation.
-- My Routes displays name, city, duration, distance, stops, cost and save date. It supports empty/loading/error states, opening details, restarting and deleting. `/saved` redirects outside the tab navigator to `/my-route`; the disconnected duplicate Saved tab was removed.
-- Budget is explicitly per person. Preset and custom modes retain their values and API validation; the unavailable group selector and its translations were removed.
-- Removed disconnected saved/favorite client hooks and buttons, old Saved UI, obsolete route presentation types/tone mapping/row branches, unused account cache reset, standalone regeneration button API and stale translations. Existing server code and unrelated auth placeholders are preserved.
+Explicit bookmarks deduplicate identical full snapshots, including reordered object keys, irrespective of entry point or creator. Changed snapshots remain distinct versions; the API does not provide a canonical persistent ID for generated walks. Curated metadata is preserved without inventing generation preferences. Both collections reopen through the existing active route viewer and map.
+
+Removal deletes only the selected reference. Snapshots are collected only when neither collection references them. No DELETE request is sent to any public route endpoint. Generating again, deleting history or removing bookmarks never mutates a saved version or another user's resource.
+
+React Query uses owner-scoped keys and updates only the mutation's original owner after durable writes. Reads/mutations serialize within one runtime; there is no cross-tab transaction guarantee. Explicit reads and writes use strict errors through the existing storage abstraction. Corrupt data is not silently discarded. On history-write failure, the successful route stays visible with a retry that saves the same event ID without regenerating or duplicating it; another generation is blocked until that write is resolved.
+
+## Storage, migration and account changes
+
+AsyncStorage supplies native persistence and its existing localStorage backend supplies browser persistence. Keys are `trasa.route-library.v2.guest` and `trasa.route-library.v2.account%3A<verified-user-id>`.
+
+- No token: guest collection and existing guest draft/current keys.
+- Token supplied through existing `setAccessToken`: all local collections are hidden while `/user/me` verifies identity. Tokens/claims are never treated as an account ID.
+- Verified identity: load only that account's local library, draft and active viewer. No guest import. Token rotation re-verifies identity.
+- Verification failure: keep collections hidden, expose Retry, and retain all owners' stored data. Do not fall back to another identity.
+- Account switch/sign-out: remount active planning/viewer state, switch query/storage scope, and ignore stale identity responses/in-flight generation results. Signing out restores guest data. Late mutations update their original owner's cache only.
+- Guest-to-account merge/sync is unsupported by the backend and is deliberately not simulated. Guest records remain accessible as guest; account records remain available on this device when the same verified account returns. Tokens themselves retain their existing in-memory lifecycle.
+
+On the first successful guest library load, `trasa.saved-routes.v1` migrates to bookmarks only, with full route/request data, IDs and save dates retained. Duplicate snapshots coalesce. The original source key is retained as a backup. The presence of the v2 document marks migration complete, so removed bookmarks do not reappear after restart. Invalid source data or failed migration writes report an error and leave the source untouched. Account libraries never import this unscoped legacy guest data.
+
+Existing guest preferences/current route keys remain readable. The previous implementation retained only one active result and explicit saves, so a complete historical generation log cannot be reconstructed. Migration does not invent generation dates or reclassify explicit bookmarks as history.
 
 ## Automated verification
-
-All commands completed successfully:
 
 | Check | Result |
 | --- | --- |
 | `npm --prefix client run typecheck` | Pass |
-| `npm --prefix client run lint` | Pass |
+| `npm --prefix client run lint` | Pass, no warnings |
+| `npm --prefix client run test:frontend` | 12 passed |
 | `npm --prefix client run test:api` | 21 passed |
 | `npm --prefix client run test:maps` | 5 passed |
-| `npm --prefix client run test:frontend` | 9 passed |
-| `npm --prefix client run api:generate` | Pass; generated API unchanged |
 | `npx expo export --platform web` (client) | Pass |
-| `npx expo export --platform ios --platform android --output-dir /tmp/trasa-local-routes-native` (client) | Both JS/Hermes exports passed |
+| `npx expo export --platform ios --platform android --output-dir /tmp/trasa-history-native` (client) | Both JS/Hermes exports passed |
+| `npm --prefix client run api:generate` | Pass; generated API unchanged |
 | `git diff --check` | Pass |
 
-The nine new frontend tests exercise the real storage implementation: full lossless reload, concurrent duplicate saves, distinct snapshots, immutable capture, independent regeneration, deletion/reload, curated snapshots, write failure recovery, corrupt/read errors and invalid data/request rejection. The existing suites cover API requests, budget bounds/modes, generation errors and exclusions, category handling, translation parity, geometry and native map configuration.
+Frontend tests exercise event ordering, separate identical generation events, shared snapshots, immutable capture, independent deletions in both directions, bookmark deduplication/concurrency, curated saving without history, full reload, migration without source deletion/re-import, guest/account isolation, storage failure/retry, corruption handling, invalid references, stale identity responses and the actual transport token → `/user/me` identity lifecycle. Existing API/map suites retain budget, generation/exclusion/failure, locale parity and geometry coverage.
 
 ## Browser verification
 
-Used the running Expo web app with explicit mock transport and real Leaflet/OpenStreetMap, including a 390×844 mobile viewport.
+Used the running Expo web app with explicit mock transport and real Leaflet/OpenStreetMap:
 
-- Empty My Routes → create route → city/interests → preset budget 150 PLN → generate original Stare Miasto route.
-- Overflow → Regenerate route → Cancel retained the original. Explicit confirmation generated the alternative Plac Wolności/Zamek route while the saved original stayed unchanged.
-- Saved both versions, verified disabled duplicate save, immediate collection updates, all displayed statistics/date and persistence after reload.
-- Reopened the original, started it again and verified original Place markers on the map.
-- Canceled then confirmed deletion of the alternative; reload retained the original and removed only the selected version.
-- Generated with custom 95 PLN and reopened/saved the food route with actual 105-minute/350-metre/95-PLN response data.
-- Verified curated saving without regeneration, then removed only that extra test snapshot.
-- Rechecked the final single-modal implementation and cancellation; verified `/saved` lands on My Routes after moving the redirect outside Tabs.
+1. My Routes initially showed an empty generation history; Saved Routes retained the previous two bookmarks through migration.
+2. A 30-minute infeasible generation displayed the existing error and left history empty.
+3. Successful guest generation automatically appeared in My Routes without Save; reloading retained it.
+4. Canceling regeneration left one history entry. Confirming generated a different route and produced two entries, newest first. Previously saved versions were unchanged.
+5. Saved the regenerated route; it appeared in Saved Routes and history. Reopened it from Saved Routes and started the correct map/Place sequence.
+6. Removed its bookmark with confirmation: both history entries remained. Saved it again, deleted only its history entry, then reloaded: the bookmark still existed.
+7. Opened an Explore/popular curated route, saved it, reopened it with description intact and started it. It appeared only in Saved Routes; history gained no entry. Removed only that extra test bookmark afterward.
+8. Browser error logs were empty. Verified the restored four-tab navigation and bookmark dialog at 390×844, then reset the viewport. Captured separate history and Saved Routes screenshots.
 
-Web verification uses deterministic mock routes; no production backend integration was exercised. Native JavaScript export does not verify native compilation, on-device rendering, Mapbox or native modal behavior. Those runtime checks remain outstanding.
+No production backend or real sign-in flow was exercised; account transitions were verified in tests using the real session state machine, transport and scoped store. iOS/Android JavaScript export does not prove runtime persistence. `xcrun simctl list devices booted` failed because CoreSimulatorService was unavailable, so on-device/native restart, map and modal behavior remain unverified.

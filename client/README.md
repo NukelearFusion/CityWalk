@@ -30,7 +30,7 @@ npm run typecheck   # kontrola typów
 npm run lint
 npm run test:api
 npm run test:maps
-npm run test:frontend # lokalne zapisywanie, usuwanie i odtwarzanie tras
+npm run test:frontend # historia, zakładki, migracja i izolacja kont
 ```
 
 ## Struktura projektu
@@ -117,16 +117,20 @@ Szczegóły miejsca i punktu trasy współdzielą prezentację. Lista punktów j
 Wyniki audytu, testów oraz ograniczenia: [frontend redesign verification](../docs/integration/frontend-redesign.md).
 
 
-## My Routes i lokalne zapisywanie (2026-12-09)
+## Historia i Saved Routes (2026-12-09)
 
-Menu z trzema kropkami w nagłówku trasy udostępnia „Save route” oraz, dla wygenerowanej trasy z zachowanymi preferencjami, „Regenerate route”. Regeneracja wymaga potwierdzenia i zmienia wyłącznie bieżącą trasę. Zapisana kopia pozostaje bez zmian. „Start Route” pozostaje jedyną główną akcją w dolnym pasku.
+„My Routes” (`/my-route`) to historia udanych generacji. Każda udana generacja i regeneracja automatycznie dodaje osobny wpis, od najnowszego. Otwarcie trasy z Explore ani ponowne otwarcie historii nie tworzy wpisu. Nieudana generacja i anulowanie potwierdzenia nie dodają historii. Błąd zapisu historii zachowuje wynik na ekranie i pozwala ponowić sam zapis, bez nowego wywołania generatora.
 
-„My Routes” zawiera pełne lokalne kopie odpowiedzi API: miasto, tytuł, kategorie, statystyki, uporządkowane Places, opisy, obrazy i geometrię. Zapis obejmuje też preferencje udanej generacji, jeżeli są dostępne, oraz rzeczywistą datę zapisu. Klucz AsyncStorage/localStorage to `trasa.saved-routes.v1`, niezależny od roboczych preferencji i bieżącej trasy. React Query aktualizuje listę po zapisie i usunięciu. Operacje są szeregowane w ramach uruchomionej aplikacji; ponowne zapisanie identycznej trasy nie tworzy duplikatu. Usunięcie jednej kopii wymaga potwierdzenia.
+„Saved Routes” (`/saved`) to oddzielna kolekcja jawnych zakładek. Szczegóły tras wygenerowanych i gotowych udostępniają widoczny stan zakładki, zapis/usunięcie oraz menu z regeneracją, jeśli są dostępne preferencje generacji. Nie ma ograniczenia autora trasy. Obie listy pozwalają otworzyć trasę, uruchomić ją ponownie i usunąć własny wpis po potwierdzeniu. Usunięcie historii nie usuwa zakładki i odwrotnie.
 
-Zapisy nie są synchronizowane z kontem ani pomiędzy urządzeniami. Wyczyszczenie danych aplikacji/przeglądarki je usuwa. Błędy odczytu i zapisu są widoczne; uszkodzona kolekcja nie jest zastępowana pustą listą. Stary adres `/saved` przekierowuje do `/my-route` (My Routes), zamiast utrzymywać drugi, niepodłączony ekran zapisów.
+Biblioteka lokalna używa istniejącego AsyncStorage (iOS/Android) / localStorage (web) pod kluczem `trasa.route-library.v2.<scope>`. Przechowuje jedną tabelę pełnych snapshotów API (Places, statystyki, geometria, metadane) oraz niezależne referencje historii i zakładek z datą i preferencjami. Identyczne snapshoty współdzielą dane, zakładki nie duplikują się, a identyczne wyniki osobnych generacji nadal mają oddzielne wpisy historii. React Query aktualizuje dane po udanym zapisie; jego klucze zawierają właściciela kolekcji.
 
-Dlaczego lokalnie: aktualny OpenAPI nie zawiera operacji zapisu wygenerowanej trasy, a `POST /route-generator` jest efemeryczny. Historyczny Express `/saved-plans` używa innych identyfikatorów przystanków, modelu planera i sesji cookie oraz odtwarza dane zamiast przechowywać obecną geometrię API. Nie jest zgodnym magazynem tych snapshotów. Nie dodano endpointów ani modelu backendowego.
+Gość ma własną kolekcję. Ustawienie tokenu przez istniejące `setAccessToken` blokuje dostęp do danych do czasu weryfikacji tożsamości przez `GET /user/me`. Zalogowane konto ma osobny magazyn lokalny według zweryfikowanego ID. Zmiana konta lub wylogowanie resetuje aktywną trasę i szkic do odpowiedniego zakresu. Gościnne dane pozostają gościnne i wracają po wylogowaniu; nie są automatycznie przypisywane do konta. Nieudana weryfikacja ukrywa kolekcje zamiast pokazywać dane gościa lub poprzedniego konta.
+
+Migracja przenosi `trasa.saved-routes.v1` wyłącznie do zakładek gościa, zachowując istniejące daty i pełne dane. Stary klucz pozostaje kopią źródłową, bez ponownego importowania usuniętych zakładek. Poprzedni aktywny wynik i szkic gościa pozostają dostępne; poprzednia implementacja nie zapisywała pełnej historii, więc nie da się jej odtworzyć z datami generacji.
+
+Ograniczenia: aktualny OpenAPI nie zawiera zapisu historii ani pełnych snapshotów tras. Historyczny Express `/saved-plans` i `/favorites` używa innego modelu oraz sesji cookie. Obie kolekcje pozostają lokalne, także dla zweryfikowanych kont, bez synchronizacji pomiędzy urządzeniami. Wyczyszczenie danych aplikacji/przeglądarki je usuwa. Formularze logowania/rejestracji nadal nie są podłączone do nowego API; zmiana nie implementuje pełnego logowania, odświeżania ani bezpiecznego przechowywania tokenów. Błędy odczytu/zapisu są widoczne i nie zastępują uszkodzonych danych pustą kolekcją. Operacje są szeregowane w ramach jednego uruchomienia aplikacji, bez transakcji pomiędzy kartami przeglądarki.
 
 Ceglasty akcent pozostaje głównym kolorem akcji i mapy. Token `success: #278253` jest używany oszczędnie w instrukcji Home, zakończonych etapach, zaznaczeniach i potwierdzeniu zapisu.
 
-Audyt zapisu i wyniki weryfikacji: [local saved routes](../docs/integration/local-saved-routes.md).
+Audyt, migracja i wyniki weryfikacji: [route history and bookmarks](../docs/integration/local-saved-routes.md).
