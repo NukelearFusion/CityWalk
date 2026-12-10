@@ -1,3 +1,4 @@
+import { planningPatch, planningDto } from './planning.js';
 import { mountGenerator } from './generator.js';
 import cors from 'cors';
 import type { WalkingProvider } from './walking.js';
@@ -140,6 +141,7 @@ export function createPlacesApp(
         throw new ApiError(401, 'UNAUTHORIZED', 'Authentication required');
       if (!['ADMIN', 'SUPER_ADMIN'].includes(user.role) || user.mustChangePassword)
         throw new ApiError(403, 'FORBIDDEN', 'Administrator access required');
+      res.locals.adminUserId = user.id;
       next();
     } catch (e) {
       next(e);
@@ -273,6 +275,105 @@ export function createPlacesApp(
         return updated;
       });
       res.json({ data: dto(place) });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.get(
+    '/api/v1/admin/places/:id/planning',
+    emptyQuery,
+    noBody,
+    placeId,
+    async (req, res, next) => {
+      try {
+        const p = await db.place.findUnique({
+          where: { id: String(req.params.id) },
+          include: { osmSource: true },
+        });
+        if (!p) throw notFound();
+        if (!p.osmSource || !p.categoryIds.includes('food'))
+          throw new ApiError(
+            409,
+            'PLANNING_NOT_SUPPORTED',
+            'Planning metadata requires an imported OSM food Place',
+          );
+        res.json({ data: planningDto(p, p.osmSource.details) });
+      } catch (e) {
+        next(e);
+      }
+    },
+  );
+  app.patch('/api/v1/admin/places/:id/planning', emptyQuery, placeId, async (req, res, next) => {
+    try {
+      const patch = planningPatch.parse(req.body);
+      const id = String(req.params.id);
+      const result = await transact(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM places WHERE id=${id} FOR UPDATE`;
+        const p = await tx.place.findUnique({ where: { id }, include: { osmSource: true } });
+        if (!p) throw notFound();
+        if (!p.osmSource || !p.categoryIds.includes('food'))
+          throw new ApiError(
+            409,
+            'PLANNING_NOT_SUPPORTED',
+            'Planning metadata requires an imported OSM food Place',
+          );
+        await tx.$queryRaw`SELECT r.id FROM routes r WHERE EXISTS (SELECT 1 FROM route_stops s WHERE s."routeId"=r.id AND s."placeId"=${id}) ORDER BY r.id FOR UPDATE`;
+        if (
+          await tx.route.findFirst({
+            where: { status: 'PUBLISHED', stops: { some: { placeId: id } } },
+          })
+        )
+          throw new ApiError(
+            409,
+            'PLACE_IN_PUBLISHED_ROUTE',
+            'Unpublish dependent routes before editing planning settings',
+          );
+        const old = p.osmSource.details as Prisma.JsonObject;
+        const details = {
+          ...old,
+          ...(patch.foodRole !== undefined ? { planningFoodRole: patch.foodRole } : {}),
+          ...(patch.openingSchedule !== undefined
+            ? {
+                openingSchedule: patch.openingSchedule,
+                openingScheduleReview: {
+                  status: patch.openingSchedule ? 'admin_reviewed' : 'unknown',
+                },
+              }
+            : {}),
+          ...(patch.estimatedCostPln !== undefined
+            ? { budgetStatus: 'editorial_estimate_admin_reviewed' }
+            : {}),
+          ...(patch.visitDurationMinutes !== undefined
+            ? { visitDurationStatus: 'editorial_estimate_admin_reviewed' }
+            : {}),
+          planningReview: {
+            reviewedAt: new Date().toISOString(),
+            reviewedBy: String(res.locals.adminUserId),
+            note: patch.reviewNote,
+          },
+        };
+        const updated = await tx.place.update({
+          where: { id },
+          data: {
+            estimatedCostPln: patch.estimatedCostPln,
+            visitDurationMinutes: patch.visitDurationMinutes,
+          },
+        });
+        await tx.osmPlaceSource.update({ where: { placeId: id }, data: { details } });
+        if (patch.estimatedCostPln !== undefined || patch.visitDurationMinutes !== undefined) {
+          await tx.routeStop.updateMany({
+            where: { placeId: id },
+            data: { costPln: patch.estimatedCostPln, visitMinutes: patch.visitDurationMinutes },
+          });
+          const linked = await tx.routeStop.findMany({
+            where: { placeId: id },
+            select: { routeId: true },
+          });
+          await invalidateRouteStats(tx, [...new Set(linked.map((x) => x.routeId))]);
+        }
+        return planningDto(updated, details);
+      });
+      res.json({ data: result });
     } catch (e) {
       next(e);
     }

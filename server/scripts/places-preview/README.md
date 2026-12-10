@@ -281,3 +281,10 @@ required Python 3, ORS configuration and a copyable timed request are documented
 At most one meal and one coffee break are allowed; neither is mandatory. The bounded
 preview supports 40 candidates and at most six walking calculations. Requests without
 startAt do not check opening hours. Restart this server after backend edits.
+
+## Administrative venue planning
+
+Imported OSM food Places support GET/PATCH `/api/v1/admin/places/:id/planning` for
+budget, visit duration, meal/coffee role and opening schedule. Preview-admin only;
+requires a review note and blocks edits while dependent routes are published.
+See [request examples and validation](PLANNING.md). Client/main API are unchanged.

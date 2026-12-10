@@ -191,6 +191,7 @@ export async function importFood(
               planningFoodRole: previousDetails.planningFoodRole,
               openingSchedule: previousDetails.openingSchedule,
               openingScheduleReview: previousDetails.openingScheduleReview,
+              planningReview: previousDetails.planningReview,
             }
           : row.details;
         await tx.osmPlaceSource.upsert({
