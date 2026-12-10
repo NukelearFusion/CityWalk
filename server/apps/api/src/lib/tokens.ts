@@ -8,23 +8,30 @@ const ALGORITHM = 'HS256';
 const ISSUER = 'citywalk-api';
 const AUDIENCE = 'citywalk-client';
 
+/** When a session opened now stops being valid. Whole seconds, like the `exp` claim. */
+export function sessionExpiry(from = Date.now()): Date {
+  return new Date((Math.floor(from / 1000) + env.SESSION_TTL_HOURS * 3600) * 1000);
+}
+
 export interface SessionClaims {
   /** User id. */
   sub: string;
   role: UserRole;
+  /** Row in the `sessions` table; revoking it ends this token before it expires. */
+  sessionId: string;
   /** Issued-at, in seconds. Compared against the account's `tokensValidFrom`. */
   issuedAt: number;
 }
 
-/** Issues a signed session token for the given account. */
-export async function createSessionToken(user: {
-  id: string;
-  role: UserRole;
-}): Promise<{ token: string; expiresAt: Date }> {
+/** Issues a signed session token for the given account and session row. */
+export async function createSessionToken(
+  user: { id: string; role: UserRole },
+  sessionId: string,
+  expiresAt: Date = sessionExpiry(),
+): Promise<{ token: string; expiresAt: Date }> {
   const now = Math.floor(Date.now() / 1000);
-  const expiresAt = new Date((now + env.SESSION_TTL_HOURS * 3600) * 1000);
 
-  const token = await new SignJWT({ role: user.role })
+  const token = await new SignJWT({ role: user.role, sid: sessionId })
     .setProtectedHeader({ alg: ALGORITHM })
     .setSubject(user.id)
     .setIssuedAt(now)
@@ -49,12 +56,17 @@ export async function verifySessionToken(token: string): Promise<SessionClaims |
       audience: AUDIENCE,
     });
 
-    const { sub, role, iat } = payload;
-    if (typeof sub !== 'string' || typeof role !== 'string' || typeof iat !== 'number') {
+    const { sub, role, sid, iat } = payload;
+    if (
+      typeof sub !== 'string' ||
+      typeof role !== 'string' ||
+      typeof sid !== 'string' ||
+      typeof iat !== 'number'
+    ) {
       return null;
     }
 
-    return { sub, role: role as UserRole, issuedAt: iat };
+    return { sub, role: role as UserRole, sessionId: sid, issuedAt: iat };
   } catch {
     return null;
   }

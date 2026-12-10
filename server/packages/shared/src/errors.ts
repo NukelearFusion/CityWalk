@@ -14,6 +14,8 @@ export const ERROR_CODES = [
   'RATE_LIMITED',
   // The route planner found too few matching places for the request.
   'NOT_ENOUGH_PLACES',
+  // Tryb AI is not configured on this server or Gemini did not answer.
+  'AI_UNAVAILABLE',
   'INTERNAL_ERROR',
 ] as const;
 

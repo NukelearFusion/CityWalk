@@ -38,6 +38,13 @@ export const RATE_LIMITS = {
   loginWindowMs: 15 * 60 * 1000,
   loginMax: 10,
   /**
+   * Sign-in attempts per window, per account. The per-IP limit alone does not
+   * stop a password being guessed from many addresses at once.
+   */
+  loginPerAccountMax: 10,
+  /** Recovery e-mails per window, per account: keeps a mailbox from being flooded. */
+  resetRequestPerAccountMax: 3,
+  /**
    * Requesting a code sends an e-mail, so it is limited harder than entering
    * one — people mistype six digits more often than they mistype a password.
    */
@@ -46,9 +53,27 @@ export const RATE_LIMITS = {
   /** Registration: throttled to keep the user table from being filled by a script. */
   registerWindowMs: 60 * 60 * 1000,
   registerMax: 5,
+  /**
+   * Tryb AI: each request is a Gemini call, and the free tier has a small
+   * per-minute quota shared by every visitor.
+   */
+  aiWindowMs: 60 * 1000,
+  aiMax: 8,
+  /**
+   * Tryb AI across all visitors together. Kept under Gemini's free per-minute
+   * quota, so the service answers 429 itself instead of failing upstream.
+   */
+  aiGlobalMax: 12,
   /** Catch-all limit for the rest of the API. */
   generalWindowMs: 60 * 1000,
   generalMax: 120,
+} as const;
+
+export const SESSIONS = {
+  /** `lastSeenAt` is written at most this often, not on every request. */
+  touchIntervalMs: 5 * 60 * 1000,
+  /** Revoked and expired sessions are kept this long for the account's history, then purged. */
+  retentionDays: 30,
 } as const;
 
 /** Minimum password length required for the given role. */

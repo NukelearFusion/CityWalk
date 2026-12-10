@@ -9,6 +9,19 @@ export type UserRole = (typeof USER_ROLES)[number];
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
 
 /**
+ * A name shown to other people and in e-mails. Control characters are refused:
+ * they have no business in a name and are a classic way to forge log lines or
+ * break a mail header.
+ */
+export const displayNameSchema = z
+  .string()
+  .trim()
+  .min(LIMITS.nameMin)
+  .max(LIMITS.nameMax)
+  // eslint-disable-next-line no-control-regex
+  .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), 'Name contains invalid characters');
+
+/**
  * Password policy applied whenever a password is chosen.
  *
  * Length is the dominant factor in resistance to offline cracking, so the floor
@@ -81,15 +94,29 @@ export type ResetConfirmInput = z.infer<typeof resetConfirmSchema>;
  * receives a challenge token and the masked address the code went to.
  */
 export type LoginResponse =
-  | { twoFactor: false; user: UserProfile }
+  | ({ twoFactor: false } & AuthResponse)
   | { twoFactor: true; challengeToken: string; sentTo: string };
 
 /** Traveller self-registration. Always creates an account with the `USER` role. */
-export const registerSchema = z.object({
-  email: emailSchema,
-  password: passwordSchema,
-  displayName: z.string().trim().min(LIMITS.nameMin).max(LIMITS.nameMax),
-});
+export const registerSchema = z
+  .object({
+    email: emailSchema,
+    password: passwordSchema,
+    displayName: displayNameSchema,
+  })
+  .refine((value) => !passwordRepeatsEmail(value.password, value.email), {
+    message: 'Password must not contain the e-mail address',
+    path: ['password'],
+  });
+
+/**
+ * Whether a password is little more than the account name. Such passwords pass
+ * the character rules and are among the first an attacker tries.
+ */
+export function passwordRepeatsEmail(password: string, email: string): boolean {
+  const name = email.split('@')[0]?.toLowerCase() ?? '';
+  return name.length >= 4 && password.toLowerCase().includes(name);
+}
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 
@@ -118,7 +145,7 @@ export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
  */
 export const createAdminSchema = z.object({
   email: emailSchema,
-  displayName: z.string().trim().min(LIMITS.nameMin).max(LIMITS.nameMax),
+  displayName: displayNameSchema,
   password: passwordSchema,
 });
 
@@ -146,4 +173,51 @@ export interface UserProfile {
   mustChangePassword: boolean;
   createdAt: string;
   lastLoginAt: string | null;
+}
+
+/** Changing what the signed-in account can edit about itself. */
+export const updateProfileSchema = z.object({
+  displayName: displayNameSchema,
+});
+
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+/** Deleting one's own account requires the password, like changing it. */
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1).max(LIMITS.passwordMax),
+});
+
+export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
+
+/**
+ * Request header with which the mobile app asks for its session token in the
+ * response body instead of a cookie. Browsers never get one this way.
+ */
+export const SESSION_TRANSPORT_HEADER = 'x-session-transport';
+
+/** A session token handed to the mobile app. Sent back as `Authorization: Bearer`. */
+export interface SessionTokenDto {
+  token: string;
+  expiresAt: string;
+}
+
+/**
+ * Response of every endpoint that signs someone in. `session` is present only
+ * for a native client that asked for a bearer token.
+ */
+export interface AuthResponse {
+  user: UserProfile;
+  session?: SessionTokenDto;
+}
+
+/** One signed-in device, as `GET /auth/sessions` lists it. */
+export interface SessionDto {
+  id: string;
+  transport: 'COOKIE' | 'BEARER';
+  userAgent: string;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  /** The session this request was made with. */
+  current: boolean;
 }

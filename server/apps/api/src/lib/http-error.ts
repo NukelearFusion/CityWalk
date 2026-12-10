@@ -49,6 +49,10 @@ export class HttpError extends Error {
     return new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE', message);
   }
 
+  static aiUnavailable(message: string): HttpError {
+    return new HttpError(503, 'AI_UNAVAILABLE', message);
+  }
+
   static serviceUnavailable(message: string): HttpError {
     return new HttpError(503, 'INTERNAL_ERROR', message);
   }
