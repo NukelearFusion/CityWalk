@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { useSavedRoutes, useSaveRoute } from '@/api/saved-routes';
+import { useBookmarkRoute, useRemoveRouteReference, useRouteLibrary } from '@/api/route-library';
+import { retryRouteSession } from '@/api/transport';
 import { ActionDialog } from '@/components/ui/action-dialog';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { Text } from '@/components/ui/text';
+import { useRouteSession } from '@/hooks/use-route-session';
 import { useI18n } from '@/i18n';
-import { routeIdentity, type ViewableRoute } from '@/lib/saved-routes';
+import { routeEntries } from '@/lib/route-library';
+import { routeIdentity, type ViewableRoute } from '@/lib/route-snapshot';
 import { useTheme } from '@/theme';
 import type { GenerateRouteRequest } from '@/types/api';
 
@@ -18,17 +21,31 @@ export function RouteActions({ route, request = null, onRegenerate, busy = false
 }) {
   const { t } = useI18n();
   const theme = useTheme();
+  const session = useRouteSession();
   const [dialog, setDialog] = useState<'closed' | 'menu' | 'regenerate'>('closed');
-  const saved = useSavedRoutes();
-  const save = useSaveRoute();
+  const library = useRouteLibrary();
+  const save = useBookmarkRoute();
+  const remove = useRemoveRouteReference();
   const identity = useMemo(() => routeIdentity(route), [route]);
-  const alreadySaved = (saved.data ?? []).some((item) => routeIdentity(item.route) === identity);
-  const close = () => { if (!save.isPending) { setDialog('closed'); save.reset(); } };
+  const bookmark = library.data ? routeEntries(library.data, 'bookmarks').find((item) => routeIdentity(item.route) === identity) : undefined;
+  const mutating = save.isPending || remove.isPending;
+  const blocked = busy || mutating || !session.scope || library.isPending || library.isError;
+  const close = () => { if (!mutating) { setDialog('closed'); save.reset(); remove.reset(); } };
+  const toggleBookmark = () => {
+    if (blocked) return;
+    save.reset(); remove.reset();
+    if (bookmark) remove.mutate({ collection: 'bookmarks', id: bookmark.id }, { onError: () => setDialog('menu') });
+    else save.mutate({ route, request }, { onError: () => setDialog('menu') });
+  };
 
   return (
     <>
-      <IconButton icon="ellipsis-horizontal" accessibilityLabel={t.route.actions} disabled={busy}
-        onPress={() => { save.reset(); setDialog('menu'); }} />
+      <View style={{ flexDirection: 'row', gap: theme.spacing.xs }}>
+        <IconButton icon={bookmark ? 'bookmark' : 'bookmark-outline'} disabled={blocked}
+          accessibilityLabel={bookmark ? t.saved.remove : t.saved.save} onPress={toggleBookmark} />
+        <IconButton icon="ellipsis-horizontal" accessibilityLabel={t.route.actions} disabled={busy}
+          onPress={() => { save.reset(); remove.reset(); setDialog('menu'); }} />
+      </View>
       <ActionDialog visible={dialog !== 'closed'}
         title={dialog === 'regenerate' ? t.plan.regenerateTitle : t.route.actions}
         body={dialog === 'regenerate' ? t.plan.regenerateBody : undefined} onClose={close}>
@@ -36,25 +53,27 @@ export function RouteActions({ route, request = null, onRegenerate, busy = false
           <View style={{ gap: theme.spacing.md }}>
             <Button label={t.plan.confirmRegenerate} disabled={busy} onPress={() => {
               setDialog('closed');
-              // This is the only regeneration entry point, after explicit confirmation.
               void onRegenerate?.();
             }} />
             <Button label={t.common.cancel} variant="outline" onPress={close} />
           </View>
         ) : (
           <>
-            <Button label={save.isPending ? t.saved.saving : alreadySaved ? t.saved.savedDone : t.saved.save}
-              icon={alreadySaved ? 'checkmark' : 'bookmark-outline'} disabled={busy || save.isPending || saved.isPending || saved.isError || alreadySaved}
-              onPress={() => save.mutate({ route, request })} />
+            <Button label={mutating ? (remove.isPending ? t.collections.removing : t.saved.saving) : bookmark ? t.saved.remove : t.saved.save}
+              icon={bookmark ? 'bookmark' : 'bookmark-outline'} disabled={blocked} onPress={toggleBookmark} />
             {onRegenerate ? <Button label={t.plan.regenerate} icon="refresh" variant="outline"
-              disabled={busy || save.isPending} onPress={() => setDialog('regenerate')} /> : null}
-            {alreadySaved ? <Text color="success" variant="caption" accessibilityRole="status">{t.saved.savedHere}</Text> : null}
-            {save.error ? <Text color="danger" variant="caption" accessibilityRole="alert">{t.saved.writeError}</Text> : null}
-            {saved.error ? <>
-              <Text color="danger" variant="caption" accessibilityRole="alert">{t.saved.readError}</Text>
-              <Button label={t.common.retry} variant="outline" onPress={() => void saved.refetch()} />
+              disabled={busy || mutating} onPress={() => setDialog('regenerate')} /> : null}
+            {library.data ? <Text color={bookmark ? 'success' : 'textMuted'} variant="caption" accessibilityRole="status">
+              {bookmark ? t.saved.savedHere : t.saved.notSaved}
+            </Text> : null}
+            {save.error || remove.error ? <Text color="danger" variant="caption" accessibilityRole="alert">{t.collections.writeError}</Text> : null}
+            {library.error || session.status === 'error' ? <>
+              <Text color="danger" variant="caption" accessibilityRole="alert">{session.status === 'error' ? t.collections.identityError : t.collections.readError}</Text>
+              <Button label={t.common.retry} variant="outline" onPress={() => {
+                if (session.status === 'error') void retryRouteSession(); else void library.refetch();
+              }} />
             </> : null}
-            <Button label={t.common.close} variant="outline" disabled={save.isPending} onPress={close} />
+            <Button label={t.common.close} variant="outline" disabled={mutating} onPress={close} />
           </>
         )}
       </ActionDialog>

@@ -1,6 +1,7 @@
 import { Pressable, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { WizardLayout } from '@/components/plan/wizard-layout';
+import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { usePlan } from '@/context/plan';
 import { useI18n } from '@/i18n';
@@ -18,7 +19,7 @@ export default function PlanTimeStep() {
   const i18n = useI18n();
   const { t } = i18n;
   const router = useRouter();
-  const { preferences, setMaxMinutes, setWalkingIntensity, generate, generating, failure, ready } = usePlan();
+  const { preferences, setMaxMinutes, setWalkingIntensity, generate, generating, failure, ready, historyWriteFailed, retryHistory } = usePlan();
   const validDuration = Number.isInteger(preferences.maxMinutes) && preferences.maxMinutes >= 30 && preferences.maxMinutes <= 720;
   const onGenerate = async () => {
     if (await generate()) router.push(PLANNED_ROUTE_HREF);
@@ -28,8 +29,12 @@ export default function PlanTimeStep() {
     <WizardLayout
       step={4} title={t.plan.timeTitle} subtitle={t.plan.timeSubtitle}
       error={generationErrorMessage(failure, i18n) ?? (!validDuration ? t.plan.invalidDuration : undefined)}
-      action={{ label: t.plan.generate, onPress: () => void onGenerate(), busy: generating, disabled: !ready || !validDuration }}
+      action={{ label: t.plan.generate, onPress: () => void onGenerate(), busy: generating, disabled: !ready || !validDuration || historyWriteFailed }}
     >
+      {historyWriteFailed ? <>
+        <Text color="danger" accessibilityRole="alert">{t.history.writeError}</Text>
+        <Button label={t.common.retry} variant="outline" disabled={generating} onPress={() => void retryHistory()} />
+      </> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }}>
         {DURATIONS.map((minutes) => {
           const selected = preferences.maxMinutes === minutes;

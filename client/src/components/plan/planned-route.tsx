@@ -14,7 +14,7 @@ import { itineraryFromGeneratedRoute } from '@/lib/browse';
 import { generationErrorMessage } from '@/lib/plan-copy';
 import { useTheme } from '@/theme';
 import type { Itinerary } from '@/types/itinerary';
-import type { ViewableRoute } from '@/lib/saved-routes';
+import type { ViewableRoute } from '@/lib/route-snapshot';
 
 export function PlannedRouteGate({ children }: {
   children: (plan: ViewableRoute, itinerary: Itinerary) => ReactNode;
@@ -40,7 +40,7 @@ export function PlannedRouteOverview() {
   const { t, format } = i18n;
   const theme = useTheme();
   const router = useRouter();
-  const { regenerate, generating, failure, canRegenerate, generationRequest } = usePlan();
+  const { regenerate, generating, failure, canRegenerate, generationRequest, historyWriteFailed, retryHistory } = usePlan();
   const [excludeCurrent, setExcludeCurrent] = useState(true);
 
   return (
@@ -50,7 +50,7 @@ export function PlannedRouteOverview() {
           itinerary={itinerary}
           eyebrow={format(t.plan.eyebrow, { city: plan.city.name })}
           headerActions={<RouteActions route={plan} request={generationRequest} busy={generating}
-            onRegenerate={canRegenerate ? () => regenerate(excludeCurrent ? plan.stops.map(({ place }) => place.id) : []) : undefined} />}
+            onRegenerate={canRegenerate && !historyWriteFailed ? () => regenerate(excludeCurrent ? plan.stops.map(({ place }) => place.id) : []) : undefined} />}
           summary={'shortDescription' in plan ? plan.shortDescription : undefined}
           description={'description' in plan ? plan.description : undefined}
           imageUrl={'imageUrl' in plan ? plan.imageUrl : undefined}
@@ -64,6 +64,10 @@ export function PlannedRouteOverview() {
           ]}
           accessory={
             <View style={{ gap: theme.spacing.md }}>
+              {historyWriteFailed ? <>
+                <Text color="danger" accessibilityRole="alert">{t.history.writeError}</Text>
+                <Button label={t.common.retry} variant="outline" disabled={generating} onPress={() => void retryHistory()} />
+              </> : null}
               {canRegenerate ? (
                 <>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
