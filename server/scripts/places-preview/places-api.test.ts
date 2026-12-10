@@ -1,3 +1,4 @@
+import { planningDto } from './planning.js';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import process from 'node:process';
@@ -25,6 +26,24 @@ const request = async <T = PlaceDto>(
   body?: unknown,
   token: string | undefined = adminToken,
 ) => {
+  if (
+    method === 'PATCH' &&
+    path.endsWith('/planning') &&
+    body &&
+    typeof body === 'object' &&
+    !('expectedRevision' in body)
+  ) {
+    const p = await db.place.findUnique({
+      where: { id: path.split('/')[5] },
+      include: { osmSource: true },
+    });
+    body = {
+      ...body,
+      expectedRevision: p?.osmSource
+        ? planningDto(p, p.osmSource.details).revision
+        : '0'.repeat(64),
+    };
+  }
   const response = await fetch(base + path, {
     method,
     headers: {
@@ -106,6 +125,7 @@ after(async () => {
       await tx.user.deleteMany({ where: { id: { in: userIds } } });
     });
   }
+  await db.placePlanningChange.deleteMany({ where: { actorId: { in: userIds } } });
   await db.$disconnect();
 });
 describe('Places preview HTTP + PostgreSQL', () => {
@@ -515,5 +535,68 @@ describe('Places preview HTTP + PostgreSQL', () => {
       ).status,
       404,
     );
+  });
+  it('records before/after snapshots and only one concurrent writer with the same revision wins', async () => {
+    const p = await create();
+    await db.osmPlaceSource.create({
+      data: { placeId: p.id, providerPlaceId: 'history-test/' + p.id, details: {} },
+    });
+    const path = `/api/v1/admin/places/${p.id}/planning`;
+    const initial = await request<{ revision: string }>('GET', path);
+    const missing = await fetch(base + path, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer ' + adminToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ estimatedCostPln: 55, reviewNote: 'Missing revision' }),
+    });
+    assert.equal(missing.status, 400);
+    assert.equal(
+      (await request('PUT', '/api/v1/admin/places/' + p.id, { ...payload(), estimatedCostPln: 55 }))
+        .body.error.code,
+      'USE_PLANNING_API',
+    );
+
+    const patch = {
+      expectedRevision: initial.body.data.revision,
+      estimatedCostPln: 66,
+      reviewNote: 'First concurrent review',
+    };
+    const results = await Promise.all([
+      request<{ revision: string }>('PATCH', path, patch),
+      request<{ revision: string }>('PATCH', path, { ...patch, estimatedCostPln: 77 }),
+    ]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(
+      results.find((r) => r.status === 409)!.body.error.code,
+      'PLANNING_VERSION_CONFLICT',
+    );
+    const history = await request<
+      { before: { estimatedCostPln: number }; after: { estimatedCostPln: number }; note: string }[]
+    >('GET', path + '/history?limit=1');
+    assert.equal(history.body.data.length, 1);
+    assert.equal(history.body.data[0]!.before.estimatedCostPln, 10);
+    assert.ok([66, 77].includes(history.body.data[0]!.after.estimatedCostPln));
+    assert.equal((await request('GET', path + '/history', undefined, '')).status, 401);
+    assert.equal((await request('GET', path + '/history', undefined, regularToken)).status, 403);
+    assert.equal((await request('GET', path + '/history?limit=101')).status, 400);
+    assert.equal((await request('GET', path + '/history?cursor=unknown')).status, 400);
+    const winner = results.find((r) => r.status === 200)!;
+    const second = await request('PATCH', path, {
+      expectedRevision: winner.body.data.revision,
+      foodRole: 'coffee',
+      reviewNote: 'Second review',
+    });
+    assert.equal(second.status, 200);
+    const page = (await fetch(base + path + '/history?limit=1', {
+      headers: { Authorization: 'Bearer ' + adminToken },
+    }).then((r) => r.json())) as { data: { id: string }[]; nextCursor: string };
+    assert.ok(page.nextCursor);
+    const next = await request<{ id: string }[]>(
+      'GET',
+      path + '/history?limit=1&cursor=' + page.nextCursor,
+    );
+    assert.equal(next.body.data.length, 1);
+    assert.notEqual(next.body.data[0]!.id, page.data[0]!.id);
+    await request('DELETE', '/api/v1/admin/places/' + p.id, undefined);
+    assert.equal((await request('GET', path + '/history')).body.data instanceof Array, true);
   });
 });

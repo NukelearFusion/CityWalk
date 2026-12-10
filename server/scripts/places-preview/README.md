@@ -288,3 +288,7 @@ Imported OSM food Places support GET/PATCH `/api/v1/admin/places/:id/planning` f
 budget, visit duration, meal/coffee role and opening schedule. Preview-admin only;
 requires a review note and blocks edits while dependent routes are published.
 See [request examples and validation](PLANNING.md). Client/main API are unchanged.
+
+History branch requires expectedRevision on planning PATCH and exposes paginated admin
+history. See PLANNING.md. It is based on updated main plus the administrative API branch;
+the isolated schema includes the main Session model for fresh-migration compatibility.

@@ -65,6 +65,7 @@ model User {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
+  sessions   Session[]
   favorites  Favorite[]
   challenges LoginChallenge[]
   resets     PasswordReset[]
@@ -344,4 +345,52 @@ model OsmPlaceSource {
   place           Place    @relation(fields: [placeId], references: [id], onDelete: Cascade)
 
   @@map("osm_place_sources")
+}
+
+// No FK: snapshots survive deletion of a Place or an administrator account.
+model PlacePlanningChange {
+  id        String   @id @default(cuid())
+  placeId   String
+  revision  String
+  actorId   String
+  note      String
+  before    Json
+  after     Json
+  createdAt DateTime @default(now())
+
+  @@unique([placeId, revision])
+  @@index([placeId, createdAt, id])
+  @@map("place_planning_changes")
+}
+
+enum SessionTransport {
+  /// httpOnly cookie: the web client.
+  COOKIE
+  /// `Authorization: Bearer` header: the mobile app, which keeps the token in
+  /// the device's secure storage.
+  BEARER
+}
+
+/// One signed-in device or browser.
+///
+/// The token itself is a signed JWT and is never stored; it names this row, and
+/// the row is what makes signing out real: a revoked or expired session stops
+/// the token immediately, not when its signature expires.
+model Session {
+  id         String           @id @default(cuid())
+  userId     String
+  transport  SessionTransport
+  /// Shortened User-Agent, shown when the account lists its sessions.
+  userAgent  String           @default("")
+  createdAt  DateTime         @default(now())
+  /// Refreshed at most every few minutes, not on every request.
+  lastSeenAt DateTime         @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("sessions")
 }
