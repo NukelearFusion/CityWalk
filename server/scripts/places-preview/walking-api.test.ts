@@ -36,6 +36,7 @@ test('walking provider sends ordered longitude/latitude with pedestrian profile 
     assert.equal(options?.redirect, 'error');
     assert.ok(options?.signal);
     assert.equal(new Headers(options?.headers).get('Authorization'), 'test-key');
+    assert.equal(JSON.parse(String(options?.body)).instructions, true);
     assert.deepEqual(JSON.parse(String(options?.body)).coordinates, [
       [16.9, 52.4],
       [16.91, 52.41],
@@ -116,4 +117,19 @@ test('rejects broken geometry, invalid statistics and missing or unordered stops
       openRouteService('key', async () => Response.json(value))(places),
       'ROUTING_UNAVAILABLE',
     );
+});
+
+test('provider exposes per-leg times and rejects inconsistent segment totals', async () => {
+  const raw = result();
+  const properties = raw.features[0]!.properties as (typeof raw.features)[0]['properties'] & {
+    segments?: { duration: number }[];
+  };
+  properties.segments = [{ duration: 601 }];
+  const data = await openRouteService('key', async () => Response.json(raw))(places);
+  assert.deepEqual(data.legDurationsMinutes, [11]);
+  properties.segments = [{ duration: 10 }];
+  await rejects(
+    openRouteService('key', async () => Response.json(raw))(places),
+    'ROUTING_UNAVAILABLE',
+  );
 });

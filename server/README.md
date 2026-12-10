@@ -121,5 +121,13 @@ It does not migrate the running API database. See `../docs/integration/places-mi
 
 `npm run places:dev` starts the local preview on 127.0.0.1:4050 using only a verified
 preview DB. `npm run places:request -- GET /api/v1/admin/places` inspects it with the
-ignored short-lived local token. `npm run test:places:api` runs 21 real HTTP/DB tests.
+ignored short-lived local token. `npm run test:places:api` runs the real HTTP/DB regression suite.
 See `scripts/places-preview/README.md` for prerequisites and limits. Main API stays on 4000.
+
+### OSM food import and timed generator (2026-12-10)
+
+Backend-only preview additions: OSM provenance, curated meal/coffee roles and weekly
+opening hours. Import never targets the main CityWalk database. See
+[setup, source limitations and timed API example](../docs/integration/osm-food-import.md).
+Existing preview: run `npm run db:places:migrate`, then restart `npm run places:dev`.
+Fresh preview: follow the linked setup; do not recreate an existing catalogue by accident.

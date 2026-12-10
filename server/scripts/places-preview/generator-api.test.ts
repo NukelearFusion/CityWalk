@@ -6,7 +6,7 @@ import { connectPreviewDatabase } from './database.js';
 import { createPlacesApp } from './app.js';
 import { ApiError } from './contracts.js';
 import type { WalkingProvider } from './walking.js';
-import type { generateWalk } from './generator.js';
+import { MAX_CANDIDATES, type generateWalk } from './generator.js';
 const { prisma: db } = connectPreviewDatabase();
 let server: Server, base: string;
 const cities: string[] = [],
@@ -24,6 +24,7 @@ const provider: WalkingProvider = async (ps) => {
   const visits = ps.reduce((n, p) => n + p.visitDurationMinutes, 0);
   return {
     source: 'openrouteservice',
+    legDurationsMinutes: Array.from({ length: ps.length - 1 }, () => walking / (ps.length - 1)),
     geometry: { type: 'LineString', coordinates: ps.map((p) => [p.longitude, p.latitude]) },
     statistics: {
       distanceMeters: reverseOnly && ps[0]!.latitude < ps[1]!.latitude ? 3001 : distance,
@@ -231,7 +232,7 @@ test('bounded search does not claim infeasibility for untested pairs', async () 
   assert.equal(calls, 6);
 });
 test('candidate capacity never silently truncates the pool', async () => {
-  const f = await fixture(Array.from({ length: 31 }, () => ['sightseeing']));
+  const f = await fixture(Array.from({ length: MAX_CANDIDATES + 1 }, () => ['sightseeing']));
   assert.equal((await request(input(f.cityId))).status, 503);
   assert.equal(calls, 0);
 });
@@ -256,4 +257,108 @@ test('regeneration returns a disjoint feasible route when the catalogue has alte
   assert.ok(second.body.data.stops.every((s) => !excluded.includes(s.place.id)));
   assert.ok(second.body.data.statistics.totalDurationMinutes <= 30);
   assert.equal(second.body.data.statistics.estimatedCostPln, 0);
+});
+
+test('expanded preview catalogue accepts 31 candidates within the provider call budget', async () => {
+  const f = await fixture(Array.from({ length: 31 }, () => ['sightseeing']));
+  const r = await request(input(f.cityId));
+  assert.equal(r.status, 200);
+  assert.ok(calls <= 6);
+});
+
+async function coffee(id: string) {
+  await db.osmPlaceSource.create({
+    data: { placeId: id, providerPlaceId: 'test/' + id, details: { planningFoodRole: 'coffee' } },
+  });
+}
+test('two unknown food stops count as meals and fail before provider calls', async () => {
+  const f = await fixture([['food'], ['food']]);
+  const r = await request({ ...input(f.cityId), categoryIds: ['food'] });
+  assert.equal(r.status, 422);
+  assert.equal(calls, 0);
+});
+test('two coffee stops cannot form a pair', async () => {
+  const f = await fixture([['food'], ['food']]);
+  for (const id of f.ids) await coffee(id);
+  assert.equal((await request({ ...input(f.cityId), categoryIds: ['food'] })).status, 422);
+  assert.equal(calls, 0);
+});
+test('greedy extensions retain at most one meal and one coffee including mixed categories', async () => {
+  const f = await fixture([['food'], ['food'], ['food', 'sightseeing'], ['food'], ['sightseeing']]);
+  await coffee(f.ids[2]!);
+  await coffee(f.ids[3]!);
+  const r = await request({
+    ...input(f.cityId),
+    categoryIds: ['food', 'sightseeing'],
+    maxMinutes: 120,
+  });
+  assert.equal(r.status, 200);
+  const selected = r.body.data.stops.map((s) => s.place.id);
+  assert.equal(selected.filter((id) => f.ids.slice(0, 2).includes(id)).length, 1);
+  assert.equal(selected.filter((id) => f.ids.slice(2, 4).includes(id)).length, 1);
+  assert.ok(selected.includes(f.ids[4]!));
+});
+test('role changes during calculation reject the stale result', async () => {
+  const f = await fixture([['food'], ['food']]);
+  await coffee(f.ids[1]!);
+  during = async () => {
+    await db.osmPlaceSource.update({
+      where: { placeId: f.ids[1]! },
+      data: { details: { planningFoodRole: 'meal' } },
+    });
+  };
+  assert.equal((await request({ ...input(f.cityId), categoryIds: ['food'] })).status, 503);
+  during = undefined;
+});
+
+async function schedule(id: string, weekly: number[][][]) {
+  await db.osmPlaceSource.create({
+    data: {
+      placeId: id,
+      providerPlaceId: 'hours-test/' + id,
+      details: {
+        openingSchedule: {
+          timezone: 'Europe/Warsaw',
+          weekly,
+          exceptions: {},
+          source: 'https://example.com',
+          checkedOn: '2026-12-10',
+        },
+      },
+    },
+  });
+}
+test('timed generation rejects closed pairs and returns explicit unknown for missing hours', async () => {
+  const f = await fixture();
+  await schedule(
+    f.ids[0]!,
+    Array.from({ length: 7 }, () => [[720, 1320]]),
+  );
+  assert.equal(
+    (await request({ ...input(f.cityId), startAt: '2026-12-10T08:00:00+01:00' })).status,
+    422,
+  );
+  const good = await request({ ...input(f.cityId), startAt: '2026-12-10T12:00:00+01:00' });
+  assert.equal(good.status, 200);
+  assert.deepEqual(
+    good.body.data.schedule!.stops!.map((s) => s.openingStatus),
+    ['scheduled_open', 'unknown'],
+  );
+  assert.equal((await request({ ...input(f.cityId), startAt: '2026-12-10T12:00:00' })).status, 400);
+});
+test('arrival time after previous visits matters and greedy additions cannot run past closing', async () => {
+  const f = await fixture([['sightseeing'], ['nature'], ['sightseeing']]);
+  for (const id of f.ids)
+    await schedule(
+      id,
+      Array.from({ length: 7 }, () => [[720, 750]]),
+    );
+  const r = await request({
+    ...input(f.cityId),
+    categoryIds: ['sightseeing', 'nature'],
+    maxMinutes: 120,
+    startAt: '2026-12-10T12:00:00+01:00',
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.data.stops.length, 2);
 });

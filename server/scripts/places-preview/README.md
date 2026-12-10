@@ -9,7 +9,7 @@ The active database has not been migrated to Places.
 From `server`, with Docker and the local development DB available:
 
 ```bash
-npm run db:places:verify  # first time: creates a fresh preview and isolated Prisma client
+npm run db:places:verify  # FIRST TIME ONLY: creates a fresh preview and isolated Prisma client
 npm run typecheck:places
 npm run test:places:api
 npm run places:dev
@@ -99,16 +99,16 @@ City is immutable. Provider identity and IDs cannot be set through these writes.
 
 The same preview now serves admin routes using canonical Places:
 
-| Method | Path | Meaning |
-| --- | --- | --- |
-| GET | /api/v1/admin/routes | Full admin list |
-| POST | /api/v1/admin/routes | Create an empty draft |
-| GET | /api/v1/admin/routes/:id | Embedded Places and category union |
-| PUT | /api/v1/admin/routes/:id | Replace draft metadata |
-| PUT | /api/v1/admin/routes/:id/stops | Replace the complete ordered placeIds list |
-| POST | /api/v1/admin/routes/:id/unpublish | Repeat-safe unpublish |
-| DELETE | /api/v1/admin/routes/:id | Delete draft/memberships, retain Places |
-| GET | /api/v1/admin/routes/:id/estimates | Preview-only approximate time/cost/distance |
+| Method | Path                               | Meaning                                     |
+| ------ | ---------------------------------- | ------------------------------------------- |
+| GET    | /api/v1/admin/routes               | Full admin list                             |
+| POST   | /api/v1/admin/routes               | Create an empty draft                       |
+| GET    | /api/v1/admin/routes/:id           | Embedded Places and category union          |
+| PUT    | /api/v1/admin/routes/:id           | Replace draft metadata                      |
+| PUT    | /api/v1/admin/routes/:id/stops     | Replace the complete ordered placeIds list  |
+| POST   | /api/v1/admin/routes/:id/unpublish | Repeat-safe unpublish                       |
+| DELETE | /api/v1/admin/routes/:id           | Delete draft/memberships, retain Places     |
+| GET    | /api/v1/admin/routes/:id/estimates | Preview-only approximate time/cost/distance |
 
 ```bash
 npm run places:request -- GET /api/v1/admin/routes
@@ -201,7 +201,6 @@ Next: validate a real service response, then add durable geometry/statistics wit
 fingerprints and atomic publication checks. Do not publish using this diagnostic result
 without rechecking current Place availability, route content and membership revision.
 
-
 ## Persisted walking paths and publication (2026-11-26)
 
 Before starting the updated preview against an existing verified database:
@@ -237,7 +236,6 @@ Typecheck and lint pass. Real provider smoke testing still requires ORS_API_KEY;
 publication tests inject a deterministic provider and do not validate real walking paths.
 Main API4000, client8081 and the main database remain unchanged.
 
-
 ## Local provider key setup
 
 The preview now loads `server/.env.places-preview` at startup. Existing process
@@ -248,7 +246,6 @@ https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson accor
 to the official API migration announcement. The retired api.openrouteservice.org
 host is not used. Startup reports only whether a key is configured, never its value.
 
-
 ## Verified live provider
 
 2026-11-26: real foot-walking request succeeded for Dzielnica Cesarska (5 stops,
@@ -257,7 +254,6 @@ or modified. Summary is in docs/integration/walking-live-verification.json. Repe
 `node --import tsx scripts/places-preview/smoke-walking.ts` from server; coordinates
 are sent to OpenRouteService, credentials are never printed. Earlier statements that
 live testing was outstanding describe the previous stages and are superseded here.
-
 
 ## Public canonical route list (latest)
 
@@ -272,3 +268,16 @@ removes the route from both endpoints. Earlier notes about no public list are su
 63 preview tests pass (55 HTTP/DB +8 provider adapter), with typecheck and lint.
 Main API/client have not switched. With no reviewed and published preview routes,
 GET http://127.0.0.1:4050/api/v1/routes correctly returns {"data":[]}.
+
+## Food import and time-aware generation
+
+For an existing preview, apply `npm run db:places:migrate`; do not rerun the verifier
+unless you intend to create and select a fresh database. OSM import, review commands,
+required Python 3, ORS configuration and a copyable timed request are documented in
+[OSM food import](../../../docs/integration/osm-food-import.md).
+
+`GET /api/v1/admin/places/:id/source` returns provenance with preview admin authorization.
+`POST /api/v1/route-generator` accepts optional `startAt` with an explicit UTC offset.
+At most one meal and one coffee break are allowed; neither is mandatory. The bounded
+preview supports 40 candidates and at most six walking calculations. Requests without
+startAt do not check opening hours. Restart this server after backend edits.
