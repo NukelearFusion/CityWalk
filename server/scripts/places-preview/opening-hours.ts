@@ -3,13 +3,37 @@ import { ApiError } from './contracts.js';
 const interval = z
   .tuple([z.number().int().min(0).max(1439), z.number().int().min(1).max(2880)])
   .refine(([a, b]) => b > a);
-export const scheduleSchema = z.object({
-  timezone: z.literal('Europe/Warsaw'),
-  weekly: z.array(z.array(interval).max(8)).length(7), // Monday first; [] means confirmed closed.
-  exceptions: z.record(z.array(interval).max(8)).default({}),
-  source: z.string().url(),
-  checkedOn: z.string(),
-});
+export const scheduleSchema = z
+  .object({
+    timezone: z.literal('Europe/Warsaw'),
+    weekly: z.array(z.array(interval).max(8)).length(7), // Monday first; [] means confirmed closed.
+    exceptions: z
+      .record(
+        z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .refine(
+            (v) => !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v,
+            'Invalid date',
+          ),
+        z.array(interval).max(8),
+      )
+      .refine((v) => Object.keys(v).length <= 366, 'Too many exceptions')
+      .default({}),
+    source: z
+      .string()
+      .url()
+      .max(2048)
+      .refine((v) => new URL(v).protocol === 'https:', 'HTTPS source required'),
+    checkedOn: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .refine(
+        (v) => !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v,
+        'Invalid date',
+      ),
+  })
+  .strict();
 type ScheduledPlace = {
   id: string;
   visitDurationMinutes: number;
