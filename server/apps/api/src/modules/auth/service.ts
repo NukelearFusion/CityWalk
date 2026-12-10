@@ -5,8 +5,10 @@ import { env } from '../../config/env.js';
 import { generateCode, hashCode } from '../../lib/codes.js';
 import { HttpError } from '../../lib/http-error.js';
 import { sendMail } from '../../lib/mailer.js';
+import { logger } from '../../lib/logger.js';
 import { hashPassword } from '../../lib/password.js';
 import { prisma } from '../../lib/prisma.js';
+import { revokeAllSessions } from '../../lib/sessions.js';
 import { passwordResetMail, signInCodeMail } from './emails.js';
 
 /**
@@ -170,13 +172,77 @@ export async function startPasswordReset(user: User): Promise<void> {
 export async function replacePassword(userId: string, newPassword: string): Promise<User> {
   const passwordHash = await hashPassword(newPassword);
 
-  return prisma.user.update({
+  const user = await prisma.user.update({
     where: { id: userId },
     data: {
       passwordHash,
       tokensValidFrom: new Date(),
       mustChangePassword: false,
     },
+  });
+
+  await revokeAllSessions(userId);
+  return user;
+}
+
+/**
+ * Spends one attempt on a code, atomically.
+ *
+ * Reading the attempt count and incrementing it in two steps would let parallel
+ * requests all pass the check and try many codes against a limit of three. The
+ * condition and the increment are one statement here, so the database decides.
+ * Returns whether the attempt may proceed.
+ */
+export async function claimCodeAttempt(
+  kind: 'loginChallenge' | 'passwordReset',
+  id: string,
+  maxAttempts: number,
+): Promise<boolean> {
+  const where = {
+    id,
+    usedAt: null,
+    expiresAt: { gt: new Date() },
+    attempts: { lt: maxAttempts },
+  };
+  const data = { attempts: { increment: 1 } };
+
+  const { count } =
+    kind === 'loginChallenge'
+      ? await prisma.loginChallenge.updateMany({ where, data })
+      : await prisma.passwordReset.updateMany({ where, data });
+
+  return count === 1;
+}
+
+/**
+ * Marks a code as used. Only one of two requests racing with the same correct
+ * code gets `true`.
+ */
+export async function consumeCode(
+  kind: 'loginChallenge' | 'passwordReset',
+  id: string,
+): Promise<boolean> {
+  const where = { id, usedAt: null };
+  const data = { usedAt: new Date() };
+
+  const { count } =
+    kind === 'loginChallenge'
+      ? await prisma.loginChallenge.updateMany({ where, data })
+      : await prisma.passwordReset.updateMany({ where, data });
+
+  return count === 1;
+}
+
+/**
+ * Starts a recovery without making the caller wait for it.
+ *
+ * Generating the code costs a deliberately slow hash and sending it a round
+ * trip to the mail server. Awaiting both only for existing accounts would make
+ * the response time reveal which addresses are registered.
+ */
+export function startPasswordResetInBackground(user: User): void {
+  startPasswordReset(user).catch((error: unknown) => {
+    logger.error({ err: error, userId: user.id }, 'Failed to start password recovery');
   });
 }
 

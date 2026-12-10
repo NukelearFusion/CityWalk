@@ -3,7 +3,9 @@ import {
   AI_CHAT,
   PLANNER,
   STOP_CATEGORIES,
+  WALKING_INTENSITY_METERS,
   type AiMessage,
+  type AiRoutePreferences,
   type Coordinates,
   type Locale,
   type StopCategory,
@@ -80,6 +82,7 @@ export function buildSystemPrompt(input: {
     `- To propose a walk, put ${PLANNER.minStops}–${PLANNER.maxStops} catalogue references (like "P3") in "stops", in the order you suggest. Do not write references in "reply"; use place names there.`,
     '- If the traveller has not said enough to choose (interests, time or budget), ask one short question and leave "stops" empty.',
     '- Put a per-person budget in złoty in "budgetPln", a time limit in minutes in "maxMinutes" and the group size in "people" only when the traveller states them.',
+    '- When you propose a walk, give it a short "title" (at most 8 words) in the language of the reply.',
     '- "reply" is plain text without Markdown, at most about 120 words: why these places fit, and practical tips.',
     `- "suggestions" holds up to ${AI_CHAT.maxSuggestions} short follow-up messages the traveller might send next, written as the traveller.`,
     '- Stay on the topic of walking in this city. Politely decline anything else.',
@@ -98,11 +101,40 @@ export function toModelTurns(messages: readonly AiMessage[]): ModelTurn[] {
   }));
 }
 
+/**
+ * The traveller's message with what the planner already knows appended, so
+ * the model can take it into account. The limits are enforced again on the
+ * answer; this only keeps the model from proposing walks that will not fit.
+ */
+export function buildRouteMessage(
+  message: string,
+  preferences: AiRoutePreferences | undefined,
+): string {
+  const known: string[] = [];
+  if (preferences?.categoryIds?.length) {
+    known.push(`Interests: ${preferences.categoryIds.join(', ')}.`);
+  }
+  if (preferences?.budgetPln !== undefined) {
+    known.push(`Budget per person: ${preferences.budgetPln} PLN.`);
+  }
+  if (preferences?.maxMinutes !== undefined) {
+    known.push(`Time available: ${preferences.maxMinutes} min.`);
+  }
+  if (preferences?.walkingIntensity) {
+    const km = WALKING_INTENSITY_METERS[preferences.walkingIntensity] / 1000;
+    known.push(`Walking at most ${km} km.`);
+  }
+
+  const text = message.trim();
+  return known.length ? `${text}\n\n(Already known: ${known.join(' ')})` : text;
+}
+
 /** JSON Schema of the model's answer, sent with the request. */
 export const ANSWER_JSON_SCHEMA = {
   type: 'object',
   properties: {
     reply: { type: 'string' },
+    title: { type: 'string' },
     stops: { type: 'array', items: { type: 'string' }, maxItems: PLANNER.maxStops },
     suggestions: {
       type: 'array',
@@ -119,6 +151,7 @@ export const ANSWER_JSON_SCHEMA = {
 /** The same answer, checked: a model can drift from the schema it was given. */
 const answerSchema = z.object({
   reply: z.string().trim().min(1),
+  title: z.string().trim().max(160).nullish(),
   stops: z.array(z.string()).default([]),
   suggestions: z.array(z.string()).default([]),
   budgetPln: z.number().int().nullish(),
@@ -172,44 +205,65 @@ export interface AiWalk<T extends Place> {
   people: number;
 }
 
+/** Limits the traveller set explicitly; they win over the model's reading of the text. */
+export interface WalkLimits {
+  budgetPln?: number;
+  maxMinutes?: number;
+  people?: number;
+  /** Longest walk on foot between the stops, in metres. */
+  maxDistanceMeters?: number;
+}
+
 /**
  * Turns the model's chosen references into a walk, or `null` when it did not
  * propose one or too few of its choices hold up.
  *
- * The model's order is its preference: when the budget or time limit is
- * exceeded, places are dropped from the end of that order. The walk itself
- * then follows the planner's nearest-neighbour order from the city centre.
+ * The model's order is its preference: places are taken in that order and a
+ * place that would break the budget or the time limit is skipped, so one
+ * expensive pick does not cost the walk its free ones. The walk itself then
+ * follows the planner's nearest-neighbour order from `center`.
  */
 export function buildWalk<T extends Place>(
   answer: ModelAnswer,
   catalog: readonly CatalogEntry<T>[],
   center: Coordinates,
+  limits: WalkLimits = {},
 ): AiWalk<T> | null {
   const byRef = new Map(catalog.map((entry) => [entry.ref.toUpperCase(), entry.place]));
 
-  const chosen: T[] = [];
+  const proposed: T[] = [];
   for (const ref of answer.stops) {
     const place = byRef.get(ref.trim().toUpperCase());
-    if (place && !chosen.includes(place)) chosen.push(place);
+    if (place && !proposed.includes(place)) proposed.push(place);
   }
-  chosen.splice(PLANNER.maxStops);
+
+  const askedBudget = limits.budgetPln ?? answer.budgetPln;
+  const askedMinutes = limits.maxMinutes ?? answer.maxMinutes;
 
   const budgetPln =
-    typeof answer.budgetPln === 'number' ? clamp(answer.budgetPln, 0, PLANNER.maxBudgetPln) : null;
+    typeof askedBudget === 'number' ? clamp(askedBudget, 0, PLANNER.maxBudgetPln) : null;
   const maxMinutes =
-    typeof answer.maxMinutes === 'number'
-      ? clamp(answer.maxMinutes, PLANNER.minMinutes, PLANNER.maxMinutes)
+    typeof askedMinutes === 'number'
+      ? clamp(askedMinutes, PLANNER.minMinutes, PLANNER.maxMinutes)
       : null;
-  const people = clamp(answer.people ?? 1, 1, PLANNER.maxPeople);
+  const people = clamp(limits.people ?? answer.people ?? 1, 1, PLANNER.maxPeople);
 
-  const cost = () => chosen.reduce((sum, place) => sum + place.costPln, 0);
-  const minutes = () => describeWalk(walkingOrder(chosen, center)).stats.durationMinutes;
+  const fits = (places: readonly T[]) => {
+    const cost = places.reduce((sum, place) => sum + place.costPln, 0);
+    if (budgetPln !== null && cost > budgetPln) return false;
+    if (maxMinutes === null && limits.maxDistanceMeters === undefined) return true;
 
-  while (chosen.length >= PLANNER.minStops) {
-    const overBudget = budgetPln !== null && cost() > budgetPln;
-    const overTime = maxMinutes !== null && minutes() > maxMinutes;
-    if (!overBudget && !overTime) break;
-    chosen.pop();
+    const { stats } = describeWalk(walkingOrder(places, center));
+    if (maxMinutes !== null && stats.durationMinutes > maxMinutes) return false;
+    return (
+      limits.maxDistanceMeters === undefined || stats.distanceMeters <= limits.maxDistanceMeters
+    );
+  };
+
+  const chosen: T[] = [];
+  for (const place of proposed) {
+    if (chosen.length === PLANNER.maxStops) break;
+    if (fits([...chosen, place])) chosen.push(place);
   }
 
   if (chosen.length < PLANNER.minStops) return null;

@@ -65,6 +65,7 @@ model User {
   updatedAt   DateTime  @updatedAt
 
   favorites  Favorite[]
+  sessions   Session[]
   challenges LoginChallenge[]
   resets     PasswordReset[]
   devices    KnownDevice[]
@@ -72,6 +73,39 @@ model User {
 
   @@index([role])
   @@map("users")
+}
+
+/// How a session token travels between the client and the API.
+enum SessionTransport {
+  /// httpOnly cookie: the web client.
+  COOKIE
+  /// `Authorization: Bearer` header: the mobile app, which keeps the token in
+  /// the device's secure storage.
+  BEARER
+}
+
+/// One signed-in device or browser.
+///
+/// The token itself is a signed JWT and is never stored; it names this row, and
+/// the row is what makes signing out real: a revoked or expired session stops
+/// the token immediately, not when its signature expires.
+model Session {
+  id         String           @id @default(cuid())
+  userId     String
+  transport  SessionTransport
+  /// Shortened User-Agent, shown when the account lists its sessions.
+  userAgent  String           @default("")
+  createdAt  DateTime         @default(now())
+  /// Refreshed at most every few minutes, not on every request.
+  lastSeenAt DateTime         @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("sessions")
 }
 
 /// Second step of an administrator sign-in: a six-digit code sent by e-mail.

@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { logger } from './lib/logger.js';
 import { disconnectPrisma } from './lib/prisma.js';
+import { purgeOldSessions } from './lib/sessions.js';
 import { purgeExpiredChallenges } from './modules/auth/service.js';
 
 const app = createApp();
@@ -20,6 +21,9 @@ const PURGE_INTERVAL_MS = 60 * 60 * 1000;
 const purgeTimer = setInterval(() => {
   purgeExpiredChallenges().catch((error: unknown) => {
     logger.error({ err: error }, 'Failed to purge expired challenges');
+  });
+  purgeOldSessions().catch((error: unknown) => {
+    logger.error({ err: error }, 'Failed to purge old sessions');
   });
 }, PURGE_INTERVAL_MS);
 

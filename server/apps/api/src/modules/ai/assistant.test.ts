@@ -5,6 +5,7 @@ import {
   MalformedAnswerError,
   buildCatalog,
   buildSystemPrompt,
+  buildRouteMessage,
   buildWalk,
   cleanReply,
   cleanSuggestions,
@@ -12,6 +13,7 @@ import {
   toModelTurns,
   type ModelAnswer,
 } from './assistant.ts';
+import { toGeneratedRoute } from './generated-route.ts';
 
 /** Old Town of Poznań, roughly. */
 const CENTER = { latitude: 52.4084, longitude: 16.9342 };
@@ -156,5 +158,118 @@ describe('buildWalk', () => {
     assert.equal(walk.budgetPln, 40);
     assert.equal(walk.people, 1);
     assert.equal(walk.maxMinutes, null);
+  });
+});
+
+describe('buildWalk with limits set by the traveller', () => {
+  it('lets the request override what the model claims', () => {
+    const walk = buildWalk(
+      answer({ stops: ['P1', 'P3', 'P4', 'P5'], budgetPln: 500, people: 4 }),
+      catalog,
+      CENTER,
+      { budgetPln: 30, people: 2 },
+    );
+
+    assert.ok(walk);
+    assert.equal(walk.budgetPln, 30);
+    assert.equal(walk.people, 2);
+    assert.ok(walk.plan.stats.costPln <= 30);
+  });
+
+  it('starts the walk next to the given starting point', () => {
+    const malta = places.find((entry) => entry.name === 'Malta')!;
+    const walk = buildWalk(answer({ stops: ['P1', 'P2', 'P3'] }), catalog, malta);
+
+    assert.ok(walk);
+    assert.equal(walk.places[0]!.name, 'Malta');
+  });
+});
+
+describe('buildRouteMessage', () => {
+  it('adds what the planner already knows to the message', () => {
+    const text = buildRouteMessage('Coś spokojnego nad wodą', {
+      categoryIds: ['nature', 'food'],
+      budgetPln: 60,
+      maxMinutes: 120,
+      walkingIntensity: 'low',
+    });
+
+    assert.match(text, /^Coś spokojnego nad wodą/);
+    assert.match(text, /nature, food/);
+    assert.match(text, /60 PLN/);
+    assert.match(text, /120 min/);
+    assert.match(text, /3 km/);
+  });
+
+  it('leaves the message alone when nothing else is known', () => {
+    assert.equal(buildRouteMessage('Zabytki', undefined), 'Zabytki');
+    assert.equal(buildRouteMessage('Zabytki', {}), 'Zabytki');
+  });
+});
+
+describe('buildWalk with a walking limit', () => {
+  it('skips a place that would make the walk too long on foot', () => {
+    const far = place({ name: 'Daleko', category: 'NATURE', latitude: CENTER.latitude + 0.2 });
+    const withFar = buildCatalog([...places, far]);
+    const ref = (name: string) => withFar.find((entry) => entry.place.name === name)!.ref;
+
+    const walk = buildWalk(
+      answer({ stops: [ref('Fara'), ref('Daleko'), ref('Malta')] }),
+      withFar,
+      CENTER,
+      {
+        maxDistanceMeters: 3000,
+      },
+    );
+
+    assert.ok(walk);
+    assert.ok(!walk.places.some((stop) => stop.name === 'Daleko'));
+    assert.ok(walk.plan.stats.distanceMeters <= 3000);
+  });
+});
+
+describe('toGeneratedRoute', () => {
+  const city = { id: 'city_poznan', name: 'Poznań' };
+
+  it('has the shape the client renders for every generated route', () => {
+    const walk = buildWalk(answer({ stops: ['P4', 'P1'] }), catalog, CENTER)!;
+    const route = toGeneratedRoute(city, walk, 'Kawa i kościół');
+
+    assert.deepEqual(route.city, city);
+    assert.equal(route.title, 'Kawa i kościół');
+    assert.deepEqual(route.categoryIds, ['sightseeing', 'food']);
+    assert.equal(route.statistics.stopCount, 2);
+    assert.equal(route.statistics.estimatedCostPln, 40);
+    assert.equal(
+      route.statistics.totalDurationMinutes,
+      route.statistics.walkingDurationMinutes + route.statistics.visitDurationMinutes,
+    );
+    assert.deepEqual(
+      route.stops.map((stop) => stop.position),
+      [1, 2],
+    );
+    assert.equal(route.stops[0]!.place.cityId, 'city_poznan');
+    assert.deepEqual(route.stops[0]!.place.categoryIds.length, 1);
+  });
+
+  it('draws the line through the stops as [longitude, latitude]', () => {
+    const walk = buildWalk(answer({ stops: ['P1', 'P2'] }), catalog, CENTER)!;
+    const route = toGeneratedRoute(city, walk, 'Spacer');
+
+    assert.equal(route.geometry.type, 'LineString');
+    assert.deepEqual(
+      route.geometry.coordinates,
+      walk.places.map((stop) => [stop.longitude, stop.latitude]),
+    );
+  });
+
+  it('never sends empty text fields the contract forbids', () => {
+    const walk = buildWalk(answer({ stops: ['P1', 'P2'] }), catalog, CENTER)!;
+    const route = toGeneratedRoute(city, walk, 'Spacer');
+
+    for (const stop of route.stops) {
+      assert.ok(stop.place.description.length > 0);
+      assert.ok(stop.place.address.length > 0);
+    }
   });
 });
