@@ -182,15 +182,15 @@ model City {
 
 /// A walking route within a city (spec 4.1.2 – 4.1.8, 4.1.26 – 4.1.28, 4.1.35).
 model Route {
-  id            String        @id @default(cuid())
-  slug          String        @unique
-  cityId        String
-  name          String
-  summary       String        @default("")
-  description   String        @default("")
-  category      RouteCategory
-  status        RouteStatus   @default(DRAFT)
-  coverImageUrl String?
+  id              String        @id @default(cuid())
+  slug            String        @unique
+  cityId          String
+  name            String
+  summary         String        @default("")
+  description     String        @default("")
+  category        RouteCategory
+  status          RouteStatus   @default(DRAFT)
+  coverImageUrl   String?
   walkingSnapshot Json?
 
   /// Statistics derived from the stop sequence, kept denormalised so duration
@@ -327,10 +327,21 @@ model Place {
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
 
-  city       City        @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  city       City            @relation(fields: [cityId], references: [id], onDelete: Restrict)
   routeStops RouteStop[]
+  osmSource  OsmPlaceSource?
 
   @@unique([provider, providerPlaceId])
   @@index([cityId, isAvailable])
   @@map("places")
+}
+
+model OsmPlaceSource {
+  placeId         String   @id
+  providerPlaceId String   @unique
+  details         Json
+  fetchedAt       DateTime @default(now())
+  place           Place    @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@map("osm_place_sources")
 }

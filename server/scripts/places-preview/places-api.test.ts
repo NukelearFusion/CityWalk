@@ -372,4 +372,23 @@ describe('Places preview HTTP + PostgreSQL', () => {
     assert.equal((await request('DELETE', `/api/v1/admin/places/${place.id}`, {})).status, 400);
     assert.ok(await db.place.findUnique({ where: { id: place.id } }));
   });
+  it('protects source provenance and returns it only to preview admins', async () => {
+    const place = await create();
+    const path = `/api/v1/admin/places/${place.id}/source`;
+    assert.equal((await request('GET', path)).status, 404);
+    await db.osmPlaceSource.create({
+      data: {
+        placeId: place.id,
+        providerPlaceId: 'test/' + place.id,
+        details: { attribution: 'OSM', reviewRequired: true },
+      },
+    });
+    assert.equal((await request('GET', path, undefined, '')).status, 401);
+    assert.equal((await request('GET', path, undefined, regularToken)).status, 403);
+    const result = await request<{ placeId: string }>('GET', path);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.data.placeId, place.id);
+    assert.match(result.cache ?? '', /no-store/);
+    assert.equal((await request('GET', path + '?unexpected=1')).status, 400);
+  });
 });

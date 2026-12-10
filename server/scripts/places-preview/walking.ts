@@ -15,6 +15,7 @@ const responseSchema = z.object({
             distance: z.number().finite().nonnegative(),
             duration: z.number().finite().nonnegative(),
           }),
+          segments: z.array(z.object({ duration: z.number().finite().nonnegative() })).optional(),
           way_points: z.array(z.number().int().nonnegative()).min(2),
         }),
       }),
@@ -29,6 +30,7 @@ export type WalkingPlace = {
 };
 export type WalkingProvider = (places: WalkingPlace[]) => Promise<{
   source: 'openrouteservice';
+  legDurationsMinutes?: number[];
   geometry: { type: 'LineString'; coordinates: [number, number][] };
   statistics: {
     distanceMeters: number;
@@ -60,7 +62,7 @@ export function openRouteService(
           headers: { Authorization: key, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             coordinates: places.map((p) => [p.longitude, p.latitude]),
-            instructions: false,
+            instructions: true,
           }),
         },
       );
@@ -92,10 +94,23 @@ export function openRouteService(
         waypoints.some((v, i) => v >= coordinates.length || (i > 0 && v < waypoints[i - 1]!))
       )
         throw new Error('Invalid stop ordering');
-      const walkingDurationMinutes = Math.ceil(route.properties.summary.duration / 60);
+      const segments = route.properties.segments;
+      if (
+        segments &&
+        (segments.length !== places.length - 1 ||
+          Math.abs(
+            segments.reduce((n, s) => n + s.duration, 0) - route.properties.summary.duration,
+          ) > 2)
+      )
+        throw new Error('Invalid segment durations');
+      const legDurationsMinutes = segments?.map((s) => Math.ceil(s.duration / 60));
+      const walkingDurationMinutes = legDurationsMinutes
+        ? legDurationsMinutes.reduce((n, s) => n + s, 0)
+        : Math.ceil(route.properties.summary.duration / 60);
       const visitDurationMinutes = places.reduce((sum, p) => sum + p.visitDurationMinutes, 0);
       return {
         source: 'openrouteservice',
+        legDurationsMinutes,
         geometry: route.geometry,
         statistics: {
           distanceMeters: Math.ceil(route.properties.summary.distance),

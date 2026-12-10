@@ -277,6 +277,23 @@ export function createPlacesApp(
       next(e);
     }
   });
+  app.get(
+    '/api/v1/admin/places/:id/source',
+    emptyQuery,
+    noBody,
+    placeId,
+    async (req, res, next) => {
+      try {
+        const record = await db.osmPlaceSource.findUnique({
+          where: { placeId: String(req.params.id) },
+        });
+        if (!record) throw notFound();
+        res.json({ data: record });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
   app.delete('/api/v1/admin/places/:id', emptyQuery, noBody, placeId, async (req, res, next) => {
     try {
       const id = String(req.params.id);

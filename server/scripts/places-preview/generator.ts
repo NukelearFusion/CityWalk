@@ -1,3 +1,4 @@
+import { timetable } from './opening-hours.js';
 import type { Express, RequestHandler } from 'express';
 import { z } from 'zod';
 import type {
@@ -15,6 +16,7 @@ const uniqueIds = z
 export const generationRequest = z
   .object({
     cityId: idSchema,
+    startAt: z.string().datetime({ offset: true }).optional(),
     categoryIds: z
       .array(z.enum(ids))
       .min(1)
@@ -29,6 +31,7 @@ export const generationRequest = z
 type Input = z.infer<typeof generationRequest>;
 type Calculation = Awaited<ReturnType<WalkingProvider>>;
 const limits = { low: 3000, medium: 6000, high: 10000 };
+export const MAX_CANDIDATES = 40;
 const MAX_CALLS = 6;
 const MAX_STOPS = 8;
 const noRoute = () =>
@@ -36,8 +39,27 @@ const noRoute = () =>
 function coverage(places: Place[], requested: Input['categoryIds']) {
   return requested.filter((c) => places.some((p) => p.categoryIds.includes(c))).length;
 }
-function fixedFits(places: Place[], input: Input) {
+type Candidate = Place & { osmSource?: { details: unknown } | null };
+function foodRole(place: Candidate): 'meal' | 'coffee' | undefined {
+  if (!place.categoryIds.includes('food')) return undefined;
+  const details = place.osmSource?.details;
+  // Only an explicit curated role permits a coffee break; unknown food counts as a meal.
+  return details &&
+    typeof details === 'object' &&
+    'planningFoodRole' in details &&
+    details.planningFoodRole === 'coffee'
+    ? 'coffee'
+    : 'meal';
+}
+function foodFits(places: Candidate[]) {
+  const roles = places.map(foodRole);
   return (
+    roles.filter((r) => r === 'meal').length <= 1 && roles.filter((r) => r === 'coffee').length <= 1
+  );
+}
+function fixedFits(places: Candidate[], input: Input) {
+  return (
+    foodFits(places) &&
     places.reduce((n, p) => n + p.estimatedCostPln, 0) <= input.budgetPln &&
     places.reduce((n, p) => n + p.visitDurationMinutes, 0) <= input.maxMinutes
   );
@@ -50,7 +72,8 @@ function routedFits(result: Calculation, input: Input) {
     s.distanceMeters <= limits[input.walkingIntensity]
   );
 }
-const snapshot = (p: Place) => JSON.stringify([dto(p, false), p.isAvailable]);
+const snapshot = (p: Candidate) =>
+  JSON.stringify([dto(p, false), p.isAvailable, foodRole(p), p.osmSource?.details]);
 export async function generateWalk(db: PrismaClient, input: Input, provider: WalkingProvider) {
   const { city, candidates } = await db.$transaction(
     async (tx) => {
@@ -68,19 +91,20 @@ export async function generateWalk(db: PrismaClient, input: Input, provider: Wal
           estimatedCostPln: { lte: input.budgetPln },
           visitDurationMinutes: { lte: input.maxMinutes },
         },
+        include: { osmSource: { select: { details: true } } },
         orderBy: { id: 'asc' },
-        take: 31,
+        take: MAX_CANDIDATES + 1,
       });
       return { city, candidates };
     },
     { isolationLevel: 'RepeatableRead' },
   );
-  if (candidates.length > 30)
+  if (candidates.length > MAX_CANDIDATES)
     throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'Preview candidate capacity exceeded');
   const complete = candidates.filter(
     (p) => p.name.trim() && p.description.trim() && p.address.trim(),
   );
-  const pairs: Place[][] = [];
+  const pairs: Candidate[][] = [];
   for (let a = 0; a < complete.length; a++)
     for (let b = a + 1; b < complete.length; b++) {
       const pair = [complete[a]!, complete[b]!];
@@ -92,7 +116,7 @@ export async function generateWalk(db: PrismaClient, input: Input, provider: Wal
       distanceBetween(a[0]!, a[1]!) - distanceBetween(b[0]!, b[1]!),
   );
   let calls = 0;
-  let selected: Place[] | undefined;
+  let selected: Candidate[] | undefined;
   let result: Calculation | undefined;
   async function calculate(places: Place[]) {
     calls++;
@@ -110,14 +134,19 @@ export async function generateWalk(db: PrismaClient, input: Input, provider: Wal
         'Preview routing search limit reached; retry with narrower preferences',
       );
     const attempt = await calculate(pair);
-    if (routedFits(attempt, input)) {
+    if (
+      routedFits(attempt, input) &&
+      !timetable(pair, input.startAt, attempt.legDurationsMinutes)?.some(
+        (s) => s.openingStatus === 'closed',
+      )
+    ) {
       selected = pair;
       result = attempt;
       break;
     }
   }
   if (!selected || !result) throw noRoute();
-  let chosen: Place[] = selected;
+  let chosen: Candidate[] = selected;
   let calculation: Calculation = result;
   // Greedy extension is optional. Every returned sequence has been provider-verified.
   const remaining = complete.filter((p) => !chosen!.some((s) => s.id === p.id));
@@ -129,22 +158,43 @@ export async function generateWalk(db: PrismaClient, input: Input, provider: Wal
         distanceBetween(chosen!.at(-1)!, a) - distanceBetween(chosen!.at(-1)!, b),
     );
     const candidate = remaining.shift()!;
-    const sequence: Place[] = [...chosen, candidate];
+    const sequence: Candidate[] = [...chosen, candidate];
     if (!fixedFits(sequence, input)) continue;
     const attempt = await calculate(sequence);
-    if (routedFits(attempt, input)) {
+    if (
+      routedFits(attempt, input) &&
+      !timetable(sequence, input.startAt, attempt.legDurationsMinutes)?.some(
+        (s) => s.openingStatus === 'closed',
+      )
+    ) {
       chosen = sequence;
       calculation = attempt;
     }
   }
   // Never send a route computed from Places that changed while the provider ran.
-  const current = await db.place.findMany({ where: { id: { in: chosen.map((p) => p.id) } } });
+  const current = await db.place.findMany({
+    where: { id: { in: chosen.map((p) => p.id) } },
+    include: { osmSource: { select: { details: true } } },
+  });
   const byId = new Map(current.map((p) => [p.id, p]));
   if (chosen.some((p) => !byId.has(p.id) || snapshot(p) !== snapshot(byId.get(p.id)!)))
     throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'Places changed during generation; retry');
   return {
     city,
     title: `Spacer — ${city.name}`,
+    ...(input.startAt
+      ? {
+          schedule: {
+            startAt: new Date(input.startAt).toISOString(),
+            timezone: 'Europe/Warsaw',
+            assumptions: [
+              'Weekly published hours; holidays and temporary closures may differ',
+              'Start at first stop; no waiting before opening',
+            ],
+            stops: timetable(chosen, input.startAt, calculation.legDurationsMinutes),
+          },
+        }
+      : {}),
     categoryIds: ids.filter((c) => chosen.some((p) => p.categoryIds.includes(c))),
     statistics: calculation.statistics,
     geometry: calculation.geometry,

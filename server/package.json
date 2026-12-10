@@ -34,7 +34,10 @@
     "typecheck:places": "tsc -p scripts/places-preview/tsconfig.json",
     "db:places:migrate": "node --import tsx scripts/places-preview/migrate.ts",
     "places:demo": "node --import tsx scripts/places-preview/demo.ts",
-    "places:demo:catalog": "node --import tsx scripts/places-preview/demo-catalog.ts"
+    "places:demo:catalog": "node --import tsx scripts/places-preview/demo-catalog.ts",
+    "places:import:food": "node --import tsx scripts/places-preview/import-osm-food.ts",
+    "places:review:food": "node --import tsx scripts/places-preview/review-food.ts",
+    "places:review:hours": "node --import tsx scripts/places-preview/review-hours.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",

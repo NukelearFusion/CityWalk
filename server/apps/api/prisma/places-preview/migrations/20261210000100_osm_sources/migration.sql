@@ -1,0 +1,6 @@
+CREATE TABLE "osm_place_sources" (
+  "placeId" TEXT PRIMARY KEY REFERENCES "places"("id") ON DELETE CASCADE,
+  "providerPlaceId" TEXT NOT NULL UNIQUE,
+  "details" JSONB NOT NULL,
+  "fetchedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
