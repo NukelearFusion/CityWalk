@@ -3,6 +3,7 @@ import type { UserRole } from '@citywalk/shared';
 import { SESSION_COOKIE } from '../lib/cookies.js';
 import { HttpError } from '../lib/http-error.js';
 import { prisma } from '../lib/prisma.js';
+import { touchSession } from '../lib/sessions.js';
 import { verifySessionToken } from '../lib/tokens.js';
 
 export interface AuthenticatedUser {
@@ -11,6 +12,8 @@ export interface AuthenticatedUser {
   displayName: string;
   role: UserRole;
   mustChangePassword: boolean;
+  /** The session this request was made with. */
+  sessionId: string;
 }
 
 declare module 'express-serve-static-core' {
@@ -21,39 +24,52 @@ declare module 'express-serve-static-core' {
 }
 
 /**
- * Resolves the session cookie into an account.
+ * The session token of a request: the `Authorization: Bearer` header the mobile
+ * app sends, or the cookie a browser sends.
+ */
+function readToken(req: Request): string | null {
+  const header = req.get('authorization');
+  if (header) {
+    const [scheme, value] = header.split(' ');
+    return scheme?.toLowerCase() === 'bearer' && value ? value : null;
+  }
+
+  const cookie: unknown = req.cookies?.[SESSION_COOKIE];
+  return typeof cookie === 'string' && cookie.length > 0 ? cookie : null;
+}
+
+/**
+ * Resolves the session token into an account.
  *
- * The token is verified cryptographically and then checked against the database
- * on every request. That costs one indexed lookup, and it is what makes
- * "sign out everywhere" and "disable this account" take effect immediately
- * instead of whenever the token happens to expire.
+ * The signature is checked first, then the session row and the account it
+ * belongs to, in one indexed lookup. Checking the database on every request is
+ * what makes signing out, "sign out everywhere" and disabling an account take
+ * effect at once instead of whenever the token would have expired.
  */
 async function resolveUser(req: Request): Promise<AuthenticatedUser | null> {
-  const token: unknown = req.cookies?.[SESSION_COOKIE];
-  if (typeof token !== 'string' || token.length === 0) return null;
+  const token = readToken(req);
+  if (!token) return null;
 
   const claims = await verifySessionToken(token);
   if (!claims) return null;
 
-  const user = await prisma.user.findUnique({
-    where: { id: claims.sub },
-    select: {
-      id: true,
-      email: true,
-      displayName: true,
-      role: true,
-      isActive: true,
-      mustChangePassword: true,
-      tokensValidFrom: true,
-    },
+  const session = await prisma.session.findUnique({
+    where: { id: claims.sessionId },
+    include: { user: true },
   });
 
+  if (!session || session.userId !== claims.sub) return null;
+  if (session.revokedAt || session.expiresAt.getTime() <= Date.now()) return null;
+
+  const { user } = session;
   if (!user || !user.isActive) return null;
 
   // Tokens issued before the cut-off are rejected: this is what a password
   // change uses to invalidate sessions that may be in someone else's hands.
   // Compared in seconds, matching the resolution of the `iat` claim.
   if (claims.issuedAt < Math.floor(user.tokensValidFrom.getTime() / 1000)) return null;
+
+  touchSession(session.id, session.lastSeenAt);
 
   // A role changed after the token was issued must take effect at once, so the
   // database value wins over the one embedded in the token.
@@ -63,6 +79,7 @@ async function resolveUser(req: Request): Promise<AuthenticatedUser | null> {
     displayName: user.displayName,
     role: user.role,
     mustChangePassword: user.mustChangePassword,
+    sessionId: session.id,
   };
 }
 
