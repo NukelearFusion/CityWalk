@@ -1,3 +1,4 @@
+import { planningDto } from './planning.js';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import process from 'node:process';
@@ -25,6 +26,24 @@ const request = async <T = PlaceDto>(
   body?: unknown,
   token: string | undefined = adminToken,
 ) => {
+  if (
+    method === 'PATCH' &&
+    path.endsWith('/planning') &&
+    body &&
+    typeof body === 'object' &&
+    !('expectedRevision' in body)
+  ) {
+    const p = await db.place.findUnique({
+      where: { id: path.split('/')[5] },
+      include: { osmSource: true },
+    });
+    body = {
+      ...body,
+      expectedRevision: p?.osmSource
+        ? planningDto(p, p.osmSource.details).revision
+        : '0'.repeat(64),
+    };
+  }
   const response = await fetch(base + path, {
     method,
     headers: {
@@ -106,6 +125,7 @@ after(async () => {
       await tx.user.deleteMany({ where: { id: { in: userIds } } });
     });
   }
+  await db.placePlanningChange.deleteMany({ where: { actorId: { in: userIds } } });
   await db.$disconnect();
 });
 describe('Places preview HTTP + PostgreSQL', () => {
@@ -390,5 +410,193 @@ describe('Places preview HTTP + PostgreSQL', () => {
     assert.equal(result.body.data.placeId, place.id);
     assert.match(result.cache ?? '', /no-store/);
     assert.equal((await request('GET', path + '?unexpected=1')).status, 400);
+  });
+  it('planning API authorizes admins, validates patches and preserves omitted settings', async () => {
+    const p = await create();
+    const path = `/api/v1/admin/places/${p.id}/planning`;
+    assert.equal((await request('GET', path)).status, 409);
+    await db.osmPlaceSource.create({
+      data: {
+        placeId: p.id,
+        providerPlaceId: 'planning-test/' + p.id,
+        details: { attribution: 'OSM' },
+      },
+    });
+    assert.equal(
+      (await request('PATCH', path, { foodRole: 'coffee', reviewNote: 'Review' }, '')).status,
+      401,
+    );
+    assert.equal(
+      (await request('PATCH', path, { foodRole: 'coffee', reviewNote: 'Review' }, regularToken))
+        .status,
+      403,
+    );
+    for (const patch of [
+      {},
+      { reviewNote: 'only note' },
+      { estimatedCostPln: '50', reviewNote: 'Review' },
+      { foodRole: 'bar', reviewNote: 'Review' },
+      { visitDurationMinutes: 0, reviewNote: 'Review' },
+      { isAvailable: true, reviewNote: 'Review' },
+    ])
+      assert.equal((await request('PATCH', path, patch)).status, 400);
+    const hours = {
+      timezone: 'Europe/Warsaw',
+      weekly: Array.from({ length: 7 }, () => [[720, 1260]]),
+      exceptions: { '2026-12-25': [] },
+      source: 'https://example.com/hours',
+      checkedOn: '2026-12-10',
+    };
+    for (const bad of [
+      { ...hours, timezone: 'UTC' },
+      { ...hours, checkedOn: '2026-02-30' },
+      { ...hours, exceptions: { '2026-02-30': [] } },
+      { ...hours, weekly: [[[900, 800]]] },
+    ])
+      assert.equal(
+        (await request('PATCH', path, { openingSchedule: bad, reviewNote: 'Review' })).status,
+        400,
+      );
+    const updated = await request<{
+      foodRole: string;
+      estimatedCostPln: number;
+      openingSchedule: unknown;
+      lastReview: { reviewedBy: string };
+    }>('PATCH', path, {
+      estimatedCostPln: 55,
+      visitDurationMinutes: 35,
+      foodRole: 'coffee',
+      openingSchedule: hours,
+      reviewNote: 'Checked official menu',
+    });
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.data.foodRole, 'coffee');
+    assert.equal(updated.body.data.estimatedCostPln, 55);
+    assert.ok(updated.body.data.lastReview.reviewedBy);
+    const cleared = await request<{
+      foodRole: string;
+      estimatedCostPln: number;
+      openingSchedule: unknown;
+    }>('PATCH', path, { openingSchedule: null, reviewNote: 'Hours need rechecking' });
+    assert.equal(cleared.status, 200);
+    assert.equal(cleared.body.data.openingSchedule, null);
+    assert.equal(cleared.body.data.foodRole, 'coffee');
+    assert.equal(cleared.body.data.estimatedCostPln, 55);
+    assert.equal((await request('GET', path)).status, 200);
+    assert.equal((await request('GET', path + '?x=1')).status, 400);
+    const source = await db.osmPlaceSource.findUniqueOrThrow({ where: { placeId: p.id } });
+    assert.equal((source.details as { attribution: string }).attribution, 'OSM');
+  });
+  it('planning writes block published dependencies and synchronize drafts atomically', async () => {
+    await db.osmPlaceSource.create({
+      data: { placeId: linkedId, providerPlaceId: 'planning-linked/' + linkedId, details: {} },
+    });
+    const path = `/api/v1/admin/places/${linkedId}/planning`;
+    const before = await db.place.findUniqueOrThrow({ where: { id: linkedId } });
+    await db.route.update({ where: { id: routeId }, data: { status: 'PUBLISHED' } });
+    try {
+      const blocked = await request('PATCH', path, {
+        estimatedCostPln: 77,
+        foodRole: 'coffee',
+        reviewNote: 'Review',
+      });
+      assert.equal(blocked.status, 409);
+      assert.deepEqual(await db.place.findUniqueOrThrow({ where: { id: linkedId } }), before);
+      assert.deepEqual(
+        (await db.osmPlaceSource.findUniqueOrThrow({ where: { placeId: linkedId } })).details,
+        {},
+      );
+    } finally {
+      await db.route.update({ where: { id: routeId }, data: { status: 'DRAFT' } });
+    }
+    assert.equal(
+      (
+        await request('PATCH', path, {
+          estimatedCostPln: 77,
+          visitDurationMinutes: 40,
+          reviewNote: 'Review',
+        })
+      ).status,
+      200,
+    );
+    const stop = await db.routeStop.findFirstOrThrow({ where: { placeId: linkedId } });
+    assert.equal(stop.costPln, 77);
+    assert.equal(stop.visitMinutes, 40);
+    assert.equal(
+      (await db.route.findUniqueOrThrow({ where: { id: routeId } })).walkingSnapshot,
+      null,
+    );
+    assert.equal(
+      (
+        await request('PATCH', '/api/v1/admin/places/missing/planning', {
+          foodRole: 'coffee',
+          reviewNote: 'Review',
+        })
+      ).status,
+      404,
+    );
+  });
+  it('records before/after snapshots and only one concurrent writer with the same revision wins', async () => {
+    const p = await create();
+    await db.osmPlaceSource.create({
+      data: { placeId: p.id, providerPlaceId: 'history-test/' + p.id, details: {} },
+    });
+    const path = `/api/v1/admin/places/${p.id}/planning`;
+    const initial = await request<{ revision: string }>('GET', path);
+    const missing = await fetch(base + path, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer ' + adminToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ estimatedCostPln: 55, reviewNote: 'Missing revision' }),
+    });
+    assert.equal(missing.status, 400);
+    assert.equal(
+      (await request('PUT', '/api/v1/admin/places/' + p.id, { ...payload(), estimatedCostPln: 55 }))
+        .body.error.code,
+      'USE_PLANNING_API',
+    );
+
+    const patch = {
+      expectedRevision: initial.body.data.revision,
+      estimatedCostPln: 66,
+      reviewNote: 'First concurrent review',
+    };
+    const results = await Promise.all([
+      request<{ revision: string }>('PATCH', path, patch),
+      request<{ revision: string }>('PATCH', path, { ...patch, estimatedCostPln: 77 }),
+    ]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(
+      results.find((r) => r.status === 409)!.body.error.code,
+      'PLANNING_VERSION_CONFLICT',
+    );
+    const history = await request<
+      { before: { estimatedCostPln: number }; after: { estimatedCostPln: number }; note: string }[]
+    >('GET', path + '/history?limit=1');
+    assert.equal(history.body.data.length, 1);
+    assert.equal(history.body.data[0]!.before.estimatedCostPln, 10);
+    assert.ok([66, 77].includes(history.body.data[0]!.after.estimatedCostPln));
+    assert.equal((await request('GET', path + '/history', undefined, '')).status, 401);
+    assert.equal((await request('GET', path + '/history', undefined, regularToken)).status, 403);
+    assert.equal((await request('GET', path + '/history?limit=101')).status, 400);
+    assert.equal((await request('GET', path + '/history?cursor=unknown')).status, 400);
+    const winner = results.find((r) => r.status === 200)!;
+    const second = await request('PATCH', path, {
+      expectedRevision: winner.body.data.revision,
+      foodRole: 'coffee',
+      reviewNote: 'Second review',
+    });
+    assert.equal(second.status, 200);
+    const page = (await fetch(base + path + '/history?limit=1', {
+      headers: { Authorization: 'Bearer ' + adminToken },
+    }).then((r) => r.json())) as { data: { id: string }[]; nextCursor: string };
+    assert.ok(page.nextCursor);
+    const next = await request<{ id: string }[]>(
+      'GET',
+      path + '/history?limit=1&cursor=' + page.nextCursor,
+    );
+    assert.equal(next.body.data.length, 1);
+    assert.notEqual(next.body.data[0]!.id, page.data[0]!.id);
+    await request('DELETE', '/api/v1/admin/places/' + p.id, undefined);
+    assert.equal((await request('GET', path + '/history')).body.data instanceof Array, true);
   });
 });

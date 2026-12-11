@@ -154,6 +154,10 @@ try {
       if (await tx.routeStop.count({ where: { placeId: p.id } }))
         throw new Error('Place is already linked to a route');
       const previous = p.osmSource.details as Record<string, unknown>;
+      if (previous.planningReview)
+        throw new Error(
+          'Admin planning edits exist; reconcile them before applying the review manifest',
+        );
       if (
         previous.review &&
         !isDeepStrictEqual(previous.review, {

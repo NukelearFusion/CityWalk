@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { planningPatch, planningDto } from './planning.js';
 import { mountGenerator } from './generator.js';
 import cors from 'cors';
 import type { WalkingProvider } from './walking.js';
@@ -140,6 +142,7 @@ export function createPlacesApp(
         throw new ApiError(401, 'UNAUTHORIZED', 'Authentication required');
       if (!['ADMIN', 'SUPER_ADMIN'].includes(user.role) || user.mustChangePassword)
         throw new ApiError(403, 'FORBIDDEN', 'Administrator access required');
+      res.locals.adminUserId = user.id;
       next();
     } catch (e) {
       next(e);
@@ -222,8 +225,19 @@ export function createPlacesApp(
       const id = String(req.params.id);
       const place = await transact(async (tx) => {
         await tx.$queryRaw`SELECT id FROM places WHERE id=${id} FOR UPDATE`;
-        const current = await tx.place.findUnique({ where: { id } });
+        const current = await tx.place.findUnique({ where: { id }, include: { osmSource: true } });
         if (!current) throw notFound();
+        if (
+          current.osmSource &&
+          current.categoryIds.includes('food') &&
+          (current.estimatedCostPln !== data.estimatedCostPln ||
+            current.visitDurationMinutes !== data.visitDurationMinutes)
+        )
+          throw new ApiError(
+            409,
+            'USE_PLANNING_API',
+            'Use the versioned planning endpoint to change food cost or visit duration',
+          );
         if (current.cityId !== data.cityId)
           throw new ApiError(409, 'PLACE_CITY_CONFLICT', 'A Place cannot be moved to another city');
         await tx.$queryRaw`SELECT r.id FROM routes r WHERE EXISTS (SELECT 1 FROM route_stops s WHERE s."routeId"=r.id AND s."placeId"=${id}) ORDER BY r.id FOR UPDATE`;
@@ -273,6 +287,156 @@ export function createPlacesApp(
         return updated;
       });
       res.json({ data: dto(place) });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.get(
+    '/api/v1/admin/places/:id/planning',
+    emptyQuery,
+    noBody,
+    placeId,
+    async (req, res, next) => {
+      try {
+        const p = await db.place.findUnique({
+          where: { id: String(req.params.id) },
+          include: { osmSource: true },
+        });
+        if (!p) throw notFound();
+        if (!p.osmSource || !p.categoryIds.includes('food'))
+          throw new ApiError(
+            409,
+            'PLANNING_NOT_SUPPORTED',
+            'Planning metadata requires an imported OSM food Place',
+          );
+        res.json({ data: planningDto(p, p.osmSource.details) });
+      } catch (e) {
+        next(e);
+      }
+    },
+  );
+  app.get('/api/v1/admin/places/:id/planning/history', noBody, placeId, async (req, res, next) => {
+    try {
+      const q = z
+        .object({
+          limit: z.coerce.number().int().min(1).max(100).default(20),
+          cursor: idSchema.optional(),
+        })
+        .strict()
+        .parse(req.query);
+      const id = String(req.params.id);
+      if (
+        !(await db.place.findUnique({ where: { id } })) &&
+        !(await db.placePlanningChange.findFirst({ where: { placeId: id } }))
+      )
+        throw notFound();
+      if (
+        q.cursor &&
+        !(await db.placePlanningChange.findFirst({ where: { id: q.cursor, placeId: id } }))
+      )
+        throw new ApiError(400, 'INVALID_CURSOR', 'History cursor does not belong to this Place');
+      const rows = await db.placePlanningChange.findMany({
+        where: { placeId: id },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: q.limit + 1,
+        ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+      });
+      const data = rows.slice(0, q.limit);
+      res.json({ data, nextCursor: rows.length > q.limit ? data.at(-1)!.id : null });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.patch('/api/v1/admin/places/:id/planning', emptyQuery, placeId, async (req, res, next) => {
+    try {
+      const patch = planningPatch.parse(req.body);
+      const id = String(req.params.id);
+      const result = await transact(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM places WHERE id=${id} FOR UPDATE`;
+        const p = await tx.place.findUnique({ where: { id }, include: { osmSource: true } });
+        if (!p) throw notFound();
+        if (!p.osmSource || !p.categoryIds.includes('food'))
+          throw new ApiError(
+            409,
+            'PLANNING_NOT_SUPPORTED',
+            'Planning metadata requires an imported OSM food Place',
+          );
+        await tx.$queryRaw`SELECT r.id FROM routes r WHERE EXISTS (SELECT 1 FROM route_stops s WHERE s."routeId"=r.id AND s."placeId"=${id}) ORDER BY r.id FOR UPDATE`;
+        if (
+          await tx.route.findFirst({
+            where: { status: 'PUBLISHED', stops: { some: { placeId: id } } },
+          })
+        )
+          throw new ApiError(
+            409,
+            'PLACE_IN_PUBLISHED_ROUTE',
+            'Unpublish dependent routes before editing planning settings',
+          );
+        const before = planningDto(p, p.osmSource.details);
+        if (patch.expectedRevision !== before.revision)
+          throw new ApiError(
+            409,
+            'PLANNING_VERSION_CONFLICT',
+            'Planning settings changed; reload before saving',
+          );
+        const old = p.osmSource.details as Prisma.JsonObject;
+        const details = {
+          ...old,
+          ...(patch.foodRole !== undefined ? { planningFoodRole: patch.foodRole } : {}),
+          ...(patch.openingSchedule !== undefined
+            ? {
+                openingSchedule: patch.openingSchedule,
+                openingScheduleReview: {
+                  status: patch.openingSchedule ? 'admin_reviewed' : 'unknown',
+                },
+              }
+            : {}),
+          ...(patch.estimatedCostPln !== undefined
+            ? { budgetStatus: 'editorial_estimate_admin_reviewed' }
+            : {}),
+          ...(patch.visitDurationMinutes !== undefined
+            ? { visitDurationStatus: 'editorial_estimate_admin_reviewed' }
+            : {}),
+          planningReview: {
+            reviewId: randomUUID(),
+            reviewedAt: new Date().toISOString(),
+            reviewedBy: String(res.locals.adminUserId),
+            note: patch.reviewNote,
+          },
+        };
+        const updated = await tx.place.update({
+          where: { id },
+          data: {
+            estimatedCostPln: patch.estimatedCostPln,
+            visitDurationMinutes: patch.visitDurationMinutes,
+          },
+        });
+        await tx.osmPlaceSource.update({ where: { placeId: id }, data: { details } });
+        if (patch.estimatedCostPln !== undefined || patch.visitDurationMinutes !== undefined) {
+          await tx.routeStop.updateMany({
+            where: { placeId: id },
+            data: { costPln: patch.estimatedCostPln, visitMinutes: patch.visitDurationMinutes },
+          });
+          const linked = await tx.routeStop.findMany({
+            where: { placeId: id },
+            select: { routeId: true },
+          });
+          await invalidateRouteStats(tx, [...new Set(linked.map((x) => x.routeId))]);
+        }
+        const after = planningDto(updated, details);
+        await tx.placePlanningChange.create({
+          data: {
+            placeId: id,
+            revision: after.revision,
+            actorId: String(res.locals.adminUserId),
+            note: patch.reviewNote,
+            before: before as Prisma.InputJsonValue,
+            after: after as Prisma.InputJsonValue,
+          },
+        });
+        return after;
+      });
+      res.json({ data: result });
     } catch (e) {
       next(e);
     }
