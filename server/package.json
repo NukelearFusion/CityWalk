@@ -2,7 +2,7 @@
   "name": "citywalk",
   "version": "0.1.0",
   "private": true,
-  "description": "City walking routes platform \u2014 web service and mobile app for travellers",
+  "description": "City walking routes platform — web service and mobile app for travellers",
   "license": "UNLICENSED",
   "type": "module",
   "engines": {
@@ -41,10 +41,23 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
+    "@types/swagger-ui-express": "^4.1.8",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^9.1.0",
     "prettier": "^3.4.2",
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.21.0"
+  },
+  "allowScripts": {
+    "@prisma/client@6.19.3": true,
+    "@prisma/engines@6.19.3": true,
+    "prisma@6.19.3": true,
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true,
+    "protobufjs@7.6.6": true
+  },
+  "dependencies": {
+    "swagger-ui-express": "^5.0.1",
+    "yaml": "^2.9.1"
   }
 }

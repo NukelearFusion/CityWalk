@@ -20,6 +20,9 @@ import { plannerRouter } from './modules/planner/router.js';
 import { savedPlansRouter } from './modules/saved-plans/router.js';
 import { publicCategoriesRouter } from './modules/categories/router.js';
 import { aiRouter } from './modules/ai/router.js';
+import swaggerUi from 'swagger-ui-express';
+import { parse } from 'yaml';
+import { readFileSync } from 'node:fs';
 
 /**
  * Assembles the HTTP application.
@@ -29,6 +32,11 @@ import { aiRouter } from './modules/ai/router.js';
  */
 export function createApp(): Express {
   const app = express();
+
+  const openApiPath = new URL('../../../../docs/api/openapi.yaml', import.meta.url).pathname;
+
+  const specification = parse(readFileSync(openApiPath, 'utf8'));
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(specification));
 
   // Render terminates TLS in front of the process. Without this, Express reads
   // the proxy's address as the client address and the rate limiter would treat
