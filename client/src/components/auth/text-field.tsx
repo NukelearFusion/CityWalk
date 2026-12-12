@@ -8,7 +8,7 @@ export interface TextFieldProps extends Omit<TextInputProps, 'style'> {
   hint?: string;
 }
 
-/** Labelled input; the outline turns green while it has focus. */
+/** Labelled input; the outline uses the brand accent while it has focus. */
 export function TextField({ label, hint, onFocus, onBlur, ...input }: TextFieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
@@ -31,7 +31,10 @@ export function TextField({ label, hint, onFocus, onBlur, ...input }: TextFieldP
           onBlur?.(event);
         }}
         style={{
-          height: 52,
+          height: 56,
+          paddingVertical: 0,
+          includeFontPadding: false,
+          textAlignVertical: 'center',
           paddingHorizontal: theme.spacing.lg,
           borderRadius: theme.radius.md,
           backgroundColor: theme.colors.surface,

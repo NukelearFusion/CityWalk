@@ -1,7 +1,8 @@
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { WizardLayout } from '@/components/plan/wizard-layout';
 import { Button } from '@/components/ui/button';
+import { NumericField } from '@/components/ui/numeric-field';
 import { Text } from '@/components/ui/text';
 import { usePlan } from '@/context/plan';
 import { useI18n } from '@/i18n';
@@ -56,14 +57,9 @@ export default function PlanTimeStep() {
       </View>
       <View style={{ gap: theme.spacing.sm }}>
         <Text variant="bodyStrong">{t.plan.customDuration}</Text>
-        <TextInput
-          value={Number.isFinite(preferences.maxMinutes) ? String(preferences.maxMinutes) : ''}
+        <NumericField value={Number.isFinite(preferences.maxMinutes) ? String(preferences.maxMinutes) : ''}
           onChangeText={(text) => setMaxMinutes(text.trim() === '' ? NaN : Number(text))}
-          inputMode="numeric" accessibilityLabel={t.plan.customDuration} editable={ready && !generating}
-          style={{ padding: theme.spacing.md, borderWidth: 1, borderRadius: theme.radius.md,
-            borderColor: validDuration ? theme.colors.border : theme.colors.danger,
-            color: theme.colors.text, fontFamily: theme.fonts.regular, fontSize: 18 }}
-        />
+          label={t.plan.customDuration} disabled={!ready || generating} invalid={!validDuration} />
         <Text variant="caption" color="textMuted">{t.plan.durationHint}</Text>
       </View>
       <View style={{ gap: theme.spacing.md }}>

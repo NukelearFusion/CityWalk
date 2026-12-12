@@ -63,12 +63,12 @@ export const typography = {
   screenTitle: { fontFamily: fonts.display, fontSize: 32, lineHeight: 34, letterSpacing: -0.3 },
   title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 30, letterSpacing: -0.3 },
   heading: { fontFamily: fonts.display, fontSize: 16, lineHeight: 22 },
-  body: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22 },
-  bodyStrong: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22 },
+  body: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21 },
+  bodyStrong: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 22 },
   caption: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18 },
   /** Small uppercase field label ("CITY", "BUDGET"). */
   label: {
-    fontFamily: fonts.semibold,
+    fontFamily: fonts.bold,
     fontSize: 11,
     lineHeight: 14,
     letterSpacing: 0.6,
@@ -77,12 +77,12 @@ export const typography = {
   /** Terracotta kicker above a headline ("YOUR ROUTE · POZNAŃ"). */
   eyebrow: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 11,
     lineHeight: 16,
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
-  button: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 20 },
+  button: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 20 },
 } satisfies Record<string, TypeStyle>;
 
 export type TypographyVariant = keyof typeof typography;
@@ -137,6 +137,14 @@ export const colors: ColorScheme = {
   scrim: 'rgba(41, 41, 41, 0.35)',
 };
 
+/** Category accents from the reference; brick red remains the route/action color. */
+export const categoryPalette = {
+  sightseeing: { ink: '#4768A6', marker: '#4768A6', surface: '#E8EDF6' },
+  food: { ink: '#8F5420', marker: '#9E5C24', surface: '#F5EBDF' },
+  entertainment: { ink: '#8655A3', marker: '#8655A3', surface: '#F0E9F6' },
+  nature: { ink: '#278253', marker: '#278253', surface: '#E8F1EB' },
+} as const;
+
 /** Neutral architectural tones, one per kind of place. */
 export const tiles = {
   sage: '#EAE7E1',
@@ -160,6 +168,10 @@ export const elevation = {
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 4 },
     elevation: 2,
+  },
+  floating: {
+    shadowColor: '#292929', shadowOpacity: 0.14, shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 }, elevation: 3,
   },
   raised: {
     shadowColor: '#292929',

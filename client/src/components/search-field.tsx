@@ -19,9 +19,9 @@ export function SearchField({ value, onChangeText, placeholder, clearLabel }: Se
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.spacing.sm,
-        height: 52,
+        minHeight: 52,
         paddingHorizontal: theme.spacing.lg,
-        borderRadius: theme.radius.full,
+        borderRadius: theme.radius.md,
         backgroundColor: theme.colors.surface,
         borderWidth: 1,
         borderColor: theme.colors.border,
@@ -45,6 +45,9 @@ export function SearchField({ value, onChangeText, placeholder, clearLabel }: Se
           fontSize: theme.typography.body.fontSize,
           // Removes the default vertical padding Android adds to text inputs.
           paddingVertical: 0,
+          height: 50,
+          includeFontPadding: false,
+          textAlignVertical: 'center',
         }}
       />
 
@@ -53,7 +56,7 @@ export function SearchField({ value, onChangeText, placeholder, clearLabel }: Se
           onPress={() => onChangeText('')}
           accessibilityRole="button"
           accessibilityLabel={clearLabel}
-          hitSlop={theme.spacing.md}
+          style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
         >
           <Ionicons name="close-circle" size={18} color={theme.colors.textMuted} />
         </Pressable>

@@ -14,7 +14,9 @@ export interface WizardLayoutProps {
   subtitleAction?: ReactNode;
   children: ReactNode;
   /** Line above the button ("2 selected: Sightseeing, Food"). */
-  note?: string;
+  note?: ReactNode;
+  /** Interest rows bleed to the phone edges; headings retain the page gutter. */
+  fullWidthOptions?: boolean;
   /** Red line above the button when the last attempt failed. */
   error?: string;
   action: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean };
@@ -32,6 +34,7 @@ export function WizardLayout({
   note,
   error,
   action,
+  fullWidthOptions = false,
 }: WizardLayoutProps) {
   const theme = useTheme();
   const { t, format } = useI18n();
@@ -40,12 +43,12 @@ export function WizardLayout({
 
   const header = (
     <View style={{ gap: theme.spacing.sm }}>
-      <Text variant="bodyStrong" style={{ fontSize: 13 }}>
+      <Text variant="label" color="textMuted">
         {format(t.plan.stepOf, { step, stage: [t.home.stepCity, t.home.stepInterests, t.home.stepBudget, t.home.stepTime][step - 1] })}
       </Text>
       <View style={{ flexDirection: 'row', gap: theme.spacing.xs }}>
         {[1, 2, 3, 4].map((stage) => <View key={stage} style={{ flex: 1, height: 3,
-          backgroundColor: stage < step ? theme.colors.textMuted : stage === step ? theme.colors.accent : theme.colors.border }} />)}
+          backgroundColor: stage < step ? theme.colors.success : stage === step ? theme.colors.accent : theme.colors.border }} />)}
       </View>
     </View>
   );
@@ -56,11 +59,9 @@ export function WizardLayout({
         <Text variant="caption" color="danger" align="center">
           {error}
         </Text>
-      ) : note ? (
-        <Text variant="caption" color="textMuted">
-          {note}
-        </Text>
-      ) : null}
+      ) : typeof note === 'string' ? (
+        <Text variant="caption" style={{ fontFamily: theme.fonts.bold }}>{note}</Text>
+      ) : note ?? null}
       <Button
         label={action.busy ? t.plan.generating : action.label}
         size="lg"
@@ -71,13 +72,15 @@ export function WizardLayout({
   );
 
   const body = (
-    <View style={{ gap: theme.spacing.xl }}>
-      {header}
-      <View style={{ gap: theme.spacing.xs }}>
-        <Text variant="screenTitle">{title}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
-          <Text variant="body" color="textMuted" style={{ flex: 1 }}>{subtitle}</Text>
-          {subtitleAction}
+    <View style={{ gap: theme.spacing.lg }}>
+      <View style={{ gap: theme.spacing.md, paddingHorizontal: fullWidthOptions && !isWide ? gutter : 0 }}>
+        {header}
+        <View style={{ gap: theme.spacing.xs }}>
+          <Text variant="screenTitle">{title}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
+            <Text variant="body" color="textMuted" style={{ flex: 1 }}>{subtitle}</Text>
+            {subtitleAction}
+          </View>
         </View>
       </View>
       {children}
@@ -117,15 +120,16 @@ export function WizardLayout({
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={88} style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      keyboardVerticalOffset={insets.top + 44} style={{ flex: 1, backgroundColor: theme.colors.background }}>
       <ScrollView
         contentContainerStyle={{
           // The stack header above already clears the status bar.
-          paddingTop: theme.spacing.sm,
-          paddingHorizontal: gutter,
+          paddingTop: theme.spacing['2xl'],
+          paddingHorizontal: fullWidthOptions ? 0 : gutter,
           paddingBottom: theme.spacing['2xl'],
         }}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       >
         {body}

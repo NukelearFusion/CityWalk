@@ -1,6 +1,7 @@
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { WizardLayout } from '@/components/plan/wizard-layout';
+import { NumericField } from '@/components/ui/numeric-field';
 import { Text } from '@/components/ui/text';
 import { usePlan } from '@/context/plan';
 import { useI18n } from '@/i18n';
@@ -20,11 +21,15 @@ export default function PlanBudgetStep() {
       step={3}
       title={t.plan.budgetTitle}
       subtitle={t.plan.budgetSubtitle}
-      note={
-        valid
-          ? `${t.plan.yourBudget}: ${format(t.units.currency, { value: preferences.budgetPln })} · ${t.plan.perPerson}`
-          : undefined
-      }
+      note={valid ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: theme.spacing.sm }}>
+          <Text variant="label" color="textMuted">{t.plan.yourBudget}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.sm }}>
+            <Text variant="sectionTitle">{format(t.units.currency, { value: preferences.budgetPln })}</Text>
+            <Text variant="caption" color="textMuted">{t.plan.perPerson}</Text>
+          </View>
+        </View>
+      ) : undefined}
       error={!valid ? t.plan.invalidBudget : undefined}
       action={{
         label: t.plan.continue,
@@ -58,7 +63,7 @@ export default function PlanBudgetStep() {
               backgroundColor: budgetInput.mode === mode ? theme.colors.surface : 'transparent',
             }}
           >
-            <Text variant="bodyStrong" color="text" align="center">
+            <Text variant="bodyStrong" color={budgetInput.mode === mode ? 'text' : 'textMuted'} align="center" style={{ fontSize: 14 }}>
               {mode === 'preset' ? t.plan.chooseRange : t.plan.enterAmount}
             </Text>
           </Pressable>
@@ -83,16 +88,16 @@ export default function PlanBudgetStep() {
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: theme.spacing.md,
-                  minHeight: 58,
+                  minHeight: 52,
                   paddingVertical: theme.spacing.md,
                   borderBottomWidth: 1,
                   borderBottomColor: theme.colors.border,
                 }}
               >
-                <Text variant="bodyStrong" style={{ flex: 1 }}>
+                <Text variant="bodyStrong" style={{ flex: 1, fontSize: 16 }}>
                   {t.plan.tiers[tier].title}
                 </Text>
-                <Text variant="caption" color="textMuted">
+                <Text variant="body" color="textMuted">
                   {t.plan.tiers[tier].range}
                 </Text>
                 <View
@@ -101,7 +106,7 @@ export default function PlanBudgetStep() {
                     height: 22,
                     borderRadius: theme.radius.full,
                     borderWidth: 1.5,
-                    borderColor: selected ? theme.colors.accent : theme.colors.textMuted,
+                    borderColor: selected ? theme.colors.success : theme.colors.textMuted,
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
@@ -112,7 +117,7 @@ export default function PlanBudgetStep() {
                         width: 12,
                         height: 12,
                         borderRadius: theme.radius.full,
-                        backgroundColor: theme.colors.accent,
+                        backgroundColor: theme.colors.success,
                       }}
                     />
                   ) : null}
@@ -124,30 +129,8 @@ export default function PlanBudgetStep() {
       ) : (
         <View style={{ gap: theme.spacing.sm }}>
           <Text variant="bodyStrong">{t.plan.customAmount}</Text>
-          <View
-            style={{
-              minHeight: 56,
-              justifyContent: 'center',
-              paddingHorizontal: theme.spacing.md,
-              borderWidth: 1.5,
-              borderRadius: theme.radius.md,
-              borderColor: valid ? theme.colors.text : theme.colors.danger,
-            }}
-          >
-            <TextInput
-              value={budgetInput.customText}
-              onChangeText={(customText) => setBudgetInput({ ...budgetInput, customText })}
-              inputMode="numeric"
-              accessibilityLabel={t.plan.customAmount}
-              editable={!disabled}
-              style={{
-                ...theme.typography.title,
-                lineHeight: undefined,
-                padding: 0,
-                color: theme.colors.text,
-              }}
-            />
-          </View>
+          <NumericField value={budgetInput.customText} onChangeText={(customText) => setBudgetInput({ ...budgetInput, customText })}
+            label={t.plan.customAmount} disabled={disabled} invalid={!valid} large />
           <Text variant="caption" color="textMuted">
             {t.plan.budgetHint}
           </Text>

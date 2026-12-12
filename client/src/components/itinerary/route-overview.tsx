@@ -12,7 +12,8 @@ import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { useLayout } from '@/hooks/use-layout';
 import { useI18n } from '@/i18n';
-import { stopMeta, stopPrice } from '@/lib/stop-format';
+import { formatDuration } from '@/lib/format';
+import { stopPrice } from '@/lib/stop-format';
 import { webStyle } from '@/lib/web-style';
 import { layout, useTheme } from '@/theme';
 import type { Itinerary, ItineraryStop } from '@/types/itinerary';
@@ -32,7 +33,7 @@ export interface RouteOverviewProps {
   accessory?: ReactNode;
 }
 
-const PREVIEW_HEIGHT = 200;
+const PREVIEW_HEIGHT = 216;
 const SIDE_COLUMN = 480;
 
 /** The Route screen from the mockup, shared by ready-made and planned routes. */
@@ -51,7 +52,7 @@ export function RouteOverview({
   const i18n = useI18n();
   const { t } = i18n;
   const router = useRouter();
-  const { isDesktop, gutter } = useLayout();
+  const { isDesktop, isWide, gutter } = useLayout();
   const insets = useSafeAreaInsets();
 
   const { stops } = itinerary;
@@ -83,7 +84,7 @@ export function RouteOverview({
         onPress={openMap}
         accessibilityRole="button"
         accessibilityLabel={t.route.mapTitle}
-        style={{ borderRadius: theme.radius.lg, overflow: 'hidden' }}
+        style={{ borderRadius: isWide ? theme.radius.lg : 0, overflow: 'hidden' }}
       >
         <RouteMap
           points={stops}
@@ -102,17 +103,20 @@ export function RouteOverview({
           {t.route.emptyStops}
         </Text>
       ) : (
-        stops.map((stop, index) => (
-          <StopRow
-            key={stop.id}
-            position={stop.position}
-            name={stop.name}
-            meta={stopMeta(stop, i18n)}
-            price={stopPrice(stop, i18n)}
-            last={index === stops.length - 1}
-            onPress={() => onStopPress ? onStopPress(stop) : openStop(stop.position)}
-          />
-        ))
+        <View>
+          {stops.map((stop, index) => (
+            <StopRow
+              key={stop.id}
+              position={stop.position}
+              name={stop.name}
+              categoryIds={stop.categoryIds}
+              meta={stop.visitMinutes !== undefined ? formatDuration(stop.visitMinutes, i18n) : stop.description}
+              price={stopPrice(stop, i18n)}
+              last={index === stops.length - 1}
+              onPress={() => onStopPress ? onStopPress(stop) : openStop(stop.position)}
+            />
+          ))}
+        </View>
       )}
     </View>
   );
@@ -164,7 +168,7 @@ export function RouteOverview({
   }
 
   return (
-    <Page
+    <Page fullBleed={!isWide}
       footer={
         <View
           style={{
@@ -180,13 +184,15 @@ export function RouteOverview({
         </View>
       }
     >
-      <View style={{ gap: theme.spacing.xl }}>
+      <View style={{ gap: theme.spacing.lg }}>
         {map}
-        {header}
-        <StatsCard items={stats} />
-        {itineraryList}
-        {accessory}
-        {about}
+        <View style={{ paddingHorizontal: isWide ? 0 : gutter, gap: theme.spacing.lg }}>
+          {header}
+          <StatsCard items={stats} />
+          {itineraryList}
+          {accessory}
+          {about}
+        </View>
       </View>
     </Page>
   );

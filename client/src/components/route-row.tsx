@@ -1,28 +1,23 @@
 import { Pressable, View } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { Badge } from '@/components/ui/badge';
 import { Text } from '@/components/ui/text';
-import { Tile } from '@/components/ui/tile';
+import { CityGeometry } from '@/components/city-geometry';
 import { CategoryBadges } from '@/components/category-badges';
 import { useI18n } from '@/i18n';
 import { formatDistance, formatDuration } from '@/lib/format';
 import { routeHref } from '@/lib/browse';
-import { categoryTone } from '@/lib/tone';
 import { useTheme } from '@/theme';
 import type { CuratedRouteSummary } from '@/types/api';
 
 export interface RouteRowProps {
   route: CuratedRouteSummary;
-  /** Shows the "Example" badge used for ready-made routes on Home. */
-  showExampleBadge?: boolean;
   /** Prefixes the meta line with the city, for lists that mix cities. */
   showCity?: boolean;
 }
 
 /** A ready-made route as a compact row: tile, name, "3.5 h · 3 km". */
-export function RouteRow({ route, showExampleBadge = false, showCity = false }: RouteRowProps) {
+export function RouteRow({ route, showCity = false }: RouteRowProps) {
   const theme = useTheme();
   const i18n = useI18n();
   const router = useRouter();
@@ -33,6 +28,7 @@ export function RouteRow({ route, showExampleBadge = false, showCity = false }: 
     formatDuration(statistics.totalDurationMinutes, i18n),
     formatDistance(statistics.distanceMeters, i18n),
     i18n.plural(i18n.t.units.stops, statistics.stopCount),
+    statistics.estimatedCostPln === 0 ? i18n.t.route.free : i18n.format(i18n.t.units.approxCurrency, { value: statistics.estimatedCostPln }),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -42,30 +38,29 @@ export function RouteRow({ route, showExampleBadge = false, showCity = false }: 
       onPress={() => router.push(routeHref(route.id))}
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${route.city.name}`}
-      style={{
+      style={({ pressed }) => ({
+        opacity: pressed ? 0.7 : 1,
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.spacing.lg,
         paddingVertical: theme.spacing.md,
         borderBottomWidth: 1, borderBottomColor: theme.colors.border,
-      }}
+      })}
     >
       {imageUrl ? (
         <Image source={{ uri: imageUrl }} accessibilityLabel={title} contentFit="cover"
-          style={{ width: 56, height: 56, borderRadius: theme.radius.md }} />
-      ) : <Tile tone={categoryTone(route.categoryIds[0])} size={56}><Ionicons name="business-outline" size={28} color={theme.colors.accent} /></Tile>}
+          style={{ width: 60, height: 60, flexShrink: 0, borderRadius: theme.radius.md }} />
+      ) : <CityGeometry style={{ width: 60, height: 60, borderRadius: theme.radius.md }} />}
 
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="heading" numberOfLines={2}>
           {title}
         </Text>
-        <Text variant="caption" color="textMuted" numberOfLines={1}>
+        <Text variant="caption" color="textMuted" numberOfLines={2}>
           {meta}
         </Text>
         <CategoryBadges categoryIds={route.categoryIds} />
       </View>
-
-      {showExampleBadge ? <Badge label={i18n.t.home.example} /> : null}
     </Pressable>
   );
 }

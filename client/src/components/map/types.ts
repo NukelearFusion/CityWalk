@@ -2,6 +2,8 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import type { CuratedRoute } from '../../types/api';
 
 export interface MapPoint {
+  /** Optional presentation metadata for category-colored markers. */
+  categoryIds?: CuratedRoute['categoryIds'];
   id: string;
   position: number;
   name: string;

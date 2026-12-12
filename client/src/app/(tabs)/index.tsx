@@ -53,7 +53,7 @@ export default function HomeScreen() {
       ) : (
         <Grid columns={isDesktop ? 2 : 1} gap={theme.spacing.md}>
           {(featured.data ?? []).slice(0, POPULAR_LIMIT).map((route) => (
-            <RouteRow key={route.id} route={route} showExampleBadge />
+            <RouteRow key={route.id} route={route} />
           ))}
         </Grid>
       )}
@@ -61,7 +61,7 @@ export default function HomeScreen() {
   );
 
   const intro = (
-    <View style={{ gap: theme.spacing.md }}>
+    <View style={{ gap: theme.spacing.sm }}>
       {!isWide ? (
         <View
           style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
@@ -69,7 +69,7 @@ export default function HomeScreen() {
           <Text variant="title" color="accent" style={{ fontSize: 24 }}>
             Trasa
           </Text>
-          <CityPicker />
+          <CityPicker compact />
         </View>
       ) : null}
 

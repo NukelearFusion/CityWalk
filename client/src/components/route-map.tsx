@@ -106,7 +106,7 @@ function MapboxCanvas({
             allowOverlap anchor={{ x: 0.5, y: 0.5 }} isSelected={point.id === focusedId}>
             <Pressable onPress={() => onSelect?.(point)} disabled={!interactive || !onSelect}
               accessibilityRole="button" accessibilityLabel={`${point.position}. ${point.name}`} hitSlop={8}>
-              <StopNumber position={point.position} size={point.id === focusedId ? 40 : 32} ringed />
+              <StopNumber categoryId={point.categoryIds?.[0]} position={point.position} size={point.id === focusedId ? 40 : 32} ringed />
             </Pressable>
           </sdk.MarkerView>
         ))}

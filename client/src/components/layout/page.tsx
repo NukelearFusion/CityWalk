@@ -22,6 +22,8 @@ export interface PageProps {
   maxWidth?: number;
   /** Content fixed under the scroll area, e.g. the "Start Route" bar on phones. */
   footer?: ReactNode;
+  /** Full-width hero screens own their internal content gutters. */
+  fullBleed?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
 }
 
@@ -35,7 +37,7 @@ const SCROLL_THRESHOLD = 8;
  * content at the container width, reports the scroll position to the header
  * and closes with the footer — the Apex page structure.
  */
-export function Page({ children, edgeTop = false, maxWidth, footer, contentStyle }: PageProps) {
+export function Page({ children, edgeTop = false, maxWidth, footer, fullBleed = false, contentStyle }: PageProps) {
   const theme = useTheme();
   const { isWide, gutter } = useLayout();
   const insets = useSafeAreaInsets();
@@ -67,9 +69,9 @@ export function Page({ children, edgeTop = false, maxWidth, footer, contentStyle
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={isWide}
         contentContainerStyle={{
-          paddingTop,
+          paddingTop: fullBleed ? 0 : paddingTop,
           paddingBottom: theme.spacing['3xl'],
-          paddingHorizontal: gutter,
+          paddingHorizontal: fullBleed ? 0 : gutter,
           alignItems: 'center',
           flexGrow: 1,
         }}

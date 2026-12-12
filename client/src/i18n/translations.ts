@@ -32,7 +32,7 @@ const en = {
   } satisfies Record<CategoryId, string>,
   place: {
     details: 'Place details', description: 'About this place', address: 'Address',
-    visit: 'Estimated visit', cost: 'Estimated cost',
+    visit: 'Visit', cost: 'Cost',
     unavailableTitle: 'Place unavailable',
     unavailableBody: 'This place does not exist or is no longer available.',
   },
@@ -71,8 +71,7 @@ const en = {
     stepTime: 'Time',
     generate: 'Generate Route',
     popular: 'Popular routes',
-    popularCaption: 'Ready-made examples',
-    example: 'Example',
+    popularCaption: 'Examples',
     emptyBody: 'No route has been published so far.',
   },
   interests: {
@@ -301,7 +300,7 @@ const pl: Translations = {
   },
   place: {
     details: 'Szczegóły miejsca', description: 'O miejscu', address: 'Adres',
-    visit: 'Szacowany czas zwiedzania', cost: 'Szacowany koszt',
+    visit: 'Wizyta', cost: 'Koszt',
     unavailableTitle: 'Miejsce niedostępne',
     unavailableBody: 'To miejsce nie istnieje lub nie jest już dostępne.',
   },
@@ -340,8 +339,7 @@ const pl: Translations = {
     stepTime: 'Czas',
     generate: 'Utwórz trasę',
     popular: 'Popularne trasy',
-    popularCaption: 'Gotowe przykłady',
-    example: 'Przykład',
+    popularCaption: 'Przykłady',
     emptyBody: 'Nie opublikowano jeszcze żadnej trasy.',
   },
   interests: {

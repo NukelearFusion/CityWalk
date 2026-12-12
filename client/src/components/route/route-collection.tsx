@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useRemoveRouteReference, useRouteLibrary } from '@/api/route-library';
 import { retryRouteSession } from '@/api/transport';
+import { CategoryBadges } from '@/components/category-badges';
 import { Page } from '@/components/layout/page';
 import { ActionDialog } from '@/components/ui/action-dialog';
 import { Button } from '@/components/ui/button';
@@ -62,7 +63,8 @@ export function RouteCollectionScreen({ collection }: { collection: RouteCollect
                       router.push(PLANNED_ROUTE_HREF);
                     }} style={{ flex: 1, minHeight: 44, gap: theme.spacing.xs }}>
                     <Text variant="sectionTitle">{route.title}</Text>
-                    <Text variant="bodyStrong">{route.city.name}</Text>
+                    <Text variant="caption" color="textMuted">{route.city.name}</Text>
+                    <CategoryBadges categoryIds={route.categoryIds} />
                     <Text variant="caption" color="textMuted">{meta}</Text>
                     <Text variant="caption" color="textMuted">{format(copy.addedOn, {
                       date: new Date(entry.addedAt).toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB', {
@@ -70,7 +72,7 @@ export function RouteCollectionScreen({ collection }: { collection: RouteCollect
                       }),
                     })}</Text>
                   </Pressable>
-                  <IconButton icon={collection === 'history' ? 'trash-outline' : 'bookmark'} accessibilityLabel={`${copy.remove}: ${route.title}`}
+                  <IconButton variant="outline" icon={collection === 'history' ? 'trash-outline' : 'bookmark'} accessibilityLabel={`${copy.remove}: ${route.title}`}
                     onPress={() => { remove.reset(); setDeleting(entry); }} disabled={remove.isPending} />
                 </View>
               );
