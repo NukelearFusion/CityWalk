@@ -28,7 +28,7 @@ export function RouteCollectionScreen({ collection }: { collection: RouteCollect
   const router = useRouter();
   const library = useRouteLibrary();
   const remove = useRemoveRouteReference();
-  const { showPlan, ready, generating } = usePlan();
+  const { showPlan, ready, generating, startWizard } = usePlan();
   const [deleting, setDeleting] = useState<RouteEntry | null>(null);
   const close = () => { if (!remove.isPending) { setDeleting(null); remove.reset(); } };
   const entries = library.data ? routeEntries(library.data, collection) : [];
@@ -39,13 +39,16 @@ export function RouteCollectionScreen({ collection }: { collection: RouteCollect
       <View style={{ gap: theme.spacing.xl }}>
         <Text variant="display" accessibilityRole="header">{copy.title}</Text>
         <Text variant="caption" color="textMuted">{session.scope === 'guest' ? t.collections.guestNotice : t.collections.accountNotice}</Text>
+        {collection === 'bookmarks' && session.scope === 'guest' ? (
+          <Button label={t.auth.signIn} variant="outline" onPress={() => router.push('/auth/sign-in')} />
+        ) : null}
         {failed ? (
           <ErrorState title={t.common.errorTitle} body={session.status === 'error' ? t.collections.identityError : t.collections.readError}
             retryLabel={t.common.retry} onRetry={() => { if (session.status === 'error') void retryRouteSession(); else void library.refetch(); }} />
         ) : session.status === 'pending' || library.isPending ? <LoadingState /> : entries.length === 0 ? (
           <EmptyState icon={collection === 'history' ? 'trail-sign-outline' : 'bookmark-outline'} title={copy.emptyTitle} body={copy.emptyBody}
             action={{ label: collection === 'history' ? t.myRoute.cta : t.tabs.explore,
-              onPress: () => router.push(collection === 'history' ? '/plan/city' : '/explore') }} />
+              onPress: () => router.push(collection === 'history' ? startWizard() : '/explore') }} />
         ) : (
           <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border }}>
             {entries.map((entry) => {

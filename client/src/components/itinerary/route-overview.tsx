@@ -19,6 +19,7 @@ import { layout, useTheme } from '@/theme';
 import type { Itinerary, ItineraryStop } from '@/types/itinerary';
 
 export interface RouteOverviewProps {
+  leadingAction?: ReactNode;
   itinerary: Itinerary;
   /** Kicker above the title ("YOUR ROUTE · POZNAŃ"). */
   eyebrow: string;
@@ -46,6 +47,7 @@ export function RouteOverview({
   onStopPress,
   stats,
   headerActions,
+  leadingAction,
   accessory,
 }: RouteOverviewProps) {
   const theme = useTheme();
@@ -63,6 +65,7 @@ export function RouteOverview({
   const header = (
     <View style={{ gap: theme.spacing.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.md }}>
+        {leadingAction}
         <Text variant="eyebrow" color="eyebrow" style={{ flex: 1 }}>{eyebrow}</Text>
         {headerActions}
       </View>

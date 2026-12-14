@@ -1,5 +1,6 @@
 import { Pressable, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useCallback, useRef } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { WizardLayout } from '@/components/plan/wizard-layout';
 import { Button } from '@/components/ui/button';
 import { NumericField } from '@/components/ui/numeric-field';
@@ -10,6 +11,7 @@ import { formatDuration } from '@/lib/format';
 import { WALKING_INTENSITIES } from '@/lib/generator';
 import { isHovered } from '@/lib/interaction';
 import { generationErrorMessage, PLANNED_ROUTE_HREF } from '@/lib/plan-copy';
+import { navigateToRoot } from '@/lib/navigation';
 import { useTheme } from '@/theme';
 
 const DURATIONS = [30, 60, 120, 180, 240, 360, 720];
@@ -19,11 +21,15 @@ export default function PlanTimeStep() {
   const theme = useTheme();
   const i18n = useI18n();
   const { t } = i18n;
-  const router = useRouter();
+  const focused = useRef(false);
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    return () => { focused.current = false; };
+  }, []));
   const { preferences, setMaxMinutes, setWalkingIntensity, generate, generating, failure, ready, historyWriteFailed, retryHistory } = usePlan();
   const validDuration = Number.isInteger(preferences.maxMinutes) && preferences.maxMinutes >= 30 && preferences.maxMinutes <= 720;
   const onGenerate = async () => {
-    if (await generate()) router.push(PLANNED_ROUTE_HREF);
+    if (await generate() && focused.current) navigateToRoot(PLANNED_ROUTE_HREF);
   };
 
   return (

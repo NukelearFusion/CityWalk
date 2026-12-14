@@ -29,9 +29,11 @@ const SHEET_INSET = 290;
 export function MapScreen({
   itinerary,
   initialIndex = 0,
+  onBackHome,
 }: {
   itinerary: Itinerary;
   initialIndex?: number;
+  onBackHome?: () => void;
 }) {
   const theme = useTheme();
   const i18n = useI18n();
@@ -183,7 +185,7 @@ export function MapScreen({
         ...theme.elevation.floating,
       })}
     >
-      {isWide ? <Ionicons name="chevron-back" size={16} color={theme.colors.text} /> : null}
+      {isWide && !onBackHome ? <Ionicons name="chevron-back" size={16} color={theme.colors.text} /> : null}
       <Text variant="bodyStrong">{t.route.itinerary}</Text>
     </Pressable>
   );
@@ -191,6 +193,11 @@ export function MapScreen({
   const recenterButton = (
     <IconButton icon="locate-outline" accessibilityLabel={t.route.recenter} onPress={recenter} style={{ width: 48, height: 48, ...theme.elevation.floating }} />
   );
+  const backControls = <View style={{ flexDirection: 'row', gap: theme.spacing.sm }}>
+    {onBackHome ? <IconButton icon="chevron-back" accessibilityLabel={t.common.goHome} onPress={onBackHome}
+      style={{ width: 48, height: 48, ...theme.elevation.floating }} /> : null}
+    {itineraryPill}
+  </View>;
 
   if (isDesktop) {
     return (
@@ -215,7 +222,7 @@ export function MapScreen({
               zIndex: 1000,
             }}
           >
-            {itineraryPill}
+            {backControls}
             {recenterButton}
           </View>
         </View>
@@ -256,7 +263,7 @@ export function MapScreen({
           zIndex: 1000,
         }}
       >
-        {itineraryPill}
+        {backControls}
         {recenterButton}
       </View>
 

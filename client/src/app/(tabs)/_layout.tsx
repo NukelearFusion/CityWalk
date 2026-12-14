@@ -1,5 +1,4 @@
 import { Tabs } from 'expo-router';
-import { TabBar } from '@/components/layout/tab-bar';
 import { useTheme } from '@/theme';
 
 export default function TabsLayout() {
@@ -7,7 +6,7 @@ export default function TabsLayout() {
 
   return (
     <Tabs
-      tabBar={(props) => <TabBar {...props} />}
+      tabBar={() => null}
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: theme.colors.background },

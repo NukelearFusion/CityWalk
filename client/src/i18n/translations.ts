@@ -38,6 +38,8 @@ const en = {
   },
   common: {
     appName: 'Trasa',
+    goHome: 'Back to Home',
+    navigation: 'Main navigation',
     retry: 'Try again',
     loading: 'Loading…',
     errorTitle: 'Something went wrong',
@@ -70,6 +72,7 @@ const en = {
     stepBudget: 'Budget',
     stepTime: 'Time',
     generate: 'Generate Route',
+    resume: 'Resume route planning',
     popular: 'Popular routes',
     popularCaption: 'Examples',
     emptyBody: 'No route has been published so far.',
@@ -306,6 +309,8 @@ const pl: Translations = {
   },
   common: {
     appName: 'Trasa',
+    goHome: 'Wróć na stronę główną',
+    navigation: 'Nawigacja główna',
     retry: 'Spróbuj ponownie',
     loading: 'Ładowanie…',
     errorTitle: 'Coś poszło nie tak',
@@ -333,6 +338,7 @@ const pl: Translations = {
     subtitle:
       'Powiedz, co chcesz zobaczyć, zjeść lub zrobić, a ułożymy trasę dopasowaną do Twojego czasu i budżetu.',
     howItWorks: 'Jak to działa',
+    resume: 'Kontynuuj planowanie trasy',
     stepCity: 'Miasto',
     stepInterests: 'Zainteresowania',
     stepBudget: 'Budżet',

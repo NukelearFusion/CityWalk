@@ -1,6 +1,9 @@
-import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { BackHandler, ScrollView, View } from 'react-native';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { IconButton } from '@/components/ui/icon-button';
+import { usePlan, WIZARD_PATHS } from '@/context/plan';
+import { navigateToRoot } from '@/lib/navigation';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { useLayout } from '@/hooks/use-layout';
@@ -39,10 +42,28 @@ export function WizardLayout({
   const theme = useTheme();
   const { t, format } = useI18n();
   const { isWide, gutter } = useLayout();
-  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { wizardStep, visitWizardStep } = usePlan();
+  const activeDraft = useRef(wizardStep !== null);
+  useEffect(() => { activeDraft.current = wizardStep !== null; }, [wizardStep]);
+  const back = useCallback(() => {
+    if (step === 1) navigateToRoot();
+    else router.dismissTo(WIZARD_PATHS[step - 2]);
+  }, [router, step]);
+  useFocusEffect(useCallback(() => {
+    // Reloads and browser-back entries cannot revive a previous-runtime or completed draft.
+    // Check on entry, not when successful generation completes the focused step.
+    // Otherwise its completion update can race the transition to the route result.
+    if (!activeDraft.current) { navigateToRoot(); return; }
+    visitWizardStep(step);
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
+    return () => subscription.remove();
+  }, [step, visitWizardStep, back]));
+  const backButton = <IconButton icon="chevron-back" accessibilityLabel={t.common.back} onPress={back} />;
 
   const header = (
     <View style={{ gap: theme.spacing.sm }}>
+      {isWide ? backButton : null}
       <Text variant="label" color="textMuted">
         {format(t.plan.stepOf, { step, stage: [t.home.stepCity, t.home.stepInterests, t.home.stepBudget, t.home.stepTime][step - 1] })}
       </Text>
@@ -90,6 +111,8 @@ export function WizardLayout({
   if (isWide) {
     return (
       <ScrollView
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         style={{ flex: 1, backgroundColor: theme.colors.background }}
         contentContainerStyle={{
           paddingTop: layout.headerHeight + theme.spacing['3xl'],
@@ -119,8 +142,8 @@ export function WizardLayout({
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={insets.top + 44} style={{ flex: 1, backgroundColor: theme.colors.background }}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      <Stack.Screen options={{ headerLeft: () => backButton, gestureEnabled: false }} />
       <ScrollView
         contentContainerStyle={{
           // The stack header above already clears the status bar.
@@ -138,11 +161,11 @@ export function WizardLayout({
         style={{
           paddingHorizontal: gutter,
           paddingTop: theme.spacing.md,
-          paddingBottom: Math.max(insets.bottom, theme.spacing.lg),
+          paddingBottom: theme.spacing.lg,
         }}
       >
         {footer}
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }

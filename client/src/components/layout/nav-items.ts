@@ -20,5 +20,5 @@ export const NAV_ITEMS: readonly NavItem[] = [
 
 /** Whether a pathname belongs to a nav item: "/" only matches exactly. */
 export function isActivePath(href: NavItem['href'], pathname: string): boolean {
-  return href === '/' ? pathname === '/' : pathname.startsWith(href);
+  return href === '/' ? pathname === '/' || pathname.startsWith('/plan/') : pathname.startsWith(href);
 }
