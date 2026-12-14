@@ -1,5 +1,6 @@
 import {
   colors,
+  categoryPalette,
   elevation,
   fonts,
   motion,
@@ -12,6 +13,7 @@ import {
 
 export interface Theme {
   colors: ColorScheme;
+  categoryPalette: typeof categoryPalette;
   spacing: typeof spacing;
   radius: typeof radius;
   typography: typeof typography;
@@ -27,6 +29,7 @@ export interface Theme {
  */
 const theme: Theme = {
   colors,
+  categoryPalette,
   spacing,
   radius,
   typography,

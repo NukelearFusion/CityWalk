@@ -10,6 +10,7 @@ import { ErrorState, LoadingState } from '@/components/ui/state-view';
 import { Text } from '@/components/ui/text';
 import { useCities, useCuratedRoutes } from '@/api/queries';
 import { useSelectedCity } from '@/context/city';
+import { usePlan } from '@/context/plan';
 import { useLayout } from '@/hooks/use-layout';
 import { useI18n } from '@/i18n';
 import { webStyle } from '@/lib/web-style';
@@ -28,11 +29,12 @@ export default function HomeScreen() {
   const router = useRouter();
   const { isWide, isDesktop } = useLayout();
   const { city } = useSelectedCity();
+  const { startWizard, wizardStep, ready, generating } = usePlan();
   const cities = useCities();
   // Examples come from the city being planned for, like the mockup's Poznań list.
   const featured = useCuratedRoutes({ cityId: city?.id }, !!city);
 
-  const planner = <CreateRouteCard onGenerate={() => router.push('/plan/city')} />;
+  const planner = <CreateRouteCard resume={wizardStep !== null} disabled={!ready || generating} onGenerate={() => router.push(startWizard())} />;
 
   const popular = (
     <View style={{ gap: theme.spacing.md }}>
@@ -53,7 +55,7 @@ export default function HomeScreen() {
       ) : (
         <Grid columns={isDesktop ? 2 : 1} gap={theme.spacing.md}>
           {(featured.data ?? []).slice(0, POPULAR_LIMIT).map((route) => (
-            <RouteRow key={route.id} route={route} showExampleBadge />
+            <RouteRow key={route.id} route={route} />
           ))}
         </Grid>
       )}
@@ -61,7 +63,7 @@ export default function HomeScreen() {
   );
 
   const intro = (
-    <View style={{ gap: theme.spacing.md }}>
+    <View style={{ gap: theme.spacing.sm }}>
       {!isWide ? (
         <View
           style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
@@ -69,7 +71,7 @@ export default function HomeScreen() {
           <Text variant="title" color="accent" style={{ fontSize: 24 }}>
             Trasa
           </Text>
-          <CityPicker />
+          <CityPicker compact />
         </View>
       ) : null}
 

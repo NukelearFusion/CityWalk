@@ -25,7 +25,7 @@ export function Text({ variant = 'body', color = 'text', align, style, ...rest }
 
   return (
     <RNText
-      style={[theme.typography[variant], { color: theme.colors[color], textAlign: align }, style]}
+      style={[theme.typography[variant], { color: theme.colors[color], textAlign: align, includeFontPadding: false }, style]}
       {...rest}
     />
   );

@@ -1,6 +1,9 @@
-import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { BackHandler, ScrollView, View } from 'react-native';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { IconButton } from '@/components/ui/icon-button';
+import { usePlan, WIZARD_PATHS } from '@/context/plan';
+import { navigateToRoot } from '@/lib/navigation';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { useLayout } from '@/hooks/use-layout';
@@ -14,7 +17,9 @@ export interface WizardLayoutProps {
   subtitleAction?: ReactNode;
   children: ReactNode;
   /** Line above the button ("2 selected: Sightseeing, Food"). */
-  note?: string;
+  note?: ReactNode;
+  /** Interest rows bleed to the phone edges; headings retain the page gutter. */
+  fullWidthOptions?: boolean;
   /** Red line above the button when the last attempt failed. */
   error?: string;
   action: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean };
@@ -32,20 +37,39 @@ export function WizardLayout({
   note,
   error,
   action,
+  fullWidthOptions = false,
 }: WizardLayoutProps) {
   const theme = useTheme();
   const { t, format } = useI18n();
   const { isWide, gutter } = useLayout();
-  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { wizardStep, visitWizardStep } = usePlan();
+  const activeDraft = useRef(wizardStep !== null);
+  useEffect(() => { activeDraft.current = wizardStep !== null; }, [wizardStep]);
+  const back = useCallback(() => {
+    if (step === 1) navigateToRoot();
+    else router.dismissTo(WIZARD_PATHS[step - 2]);
+  }, [router, step]);
+  useFocusEffect(useCallback(() => {
+    // Reloads and browser-back entries cannot revive a previous-runtime or completed draft.
+    // Check on entry, not when successful generation completes the focused step.
+    // Otherwise its completion update can race the transition to the route result.
+    if (!activeDraft.current) { navigateToRoot(); return; }
+    visitWizardStep(step);
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
+    return () => subscription.remove();
+  }, [step, visitWizardStep, back]));
+  const backButton = <IconButton icon="chevron-back" accessibilityLabel={t.common.back} onPress={back} />;
 
   const header = (
     <View style={{ gap: theme.spacing.sm }}>
-      <Text variant="bodyStrong" style={{ fontSize: 13 }}>
+      {isWide ? backButton : null}
+      <Text variant="label" color="textMuted">
         {format(t.plan.stepOf, { step, stage: [t.home.stepCity, t.home.stepInterests, t.home.stepBudget, t.home.stepTime][step - 1] })}
       </Text>
       <View style={{ flexDirection: 'row', gap: theme.spacing.xs }}>
         {[1, 2, 3, 4].map((stage) => <View key={stage} style={{ flex: 1, height: 3,
-          backgroundColor: stage < step ? theme.colors.textMuted : stage === step ? theme.colors.accent : theme.colors.border }} />)}
+          backgroundColor: stage < step ? theme.colors.success : stage === step ? theme.colors.accent : theme.colors.border }} />)}
       </View>
     </View>
   );
@@ -56,11 +80,9 @@ export function WizardLayout({
         <Text variant="caption" color="danger" align="center">
           {error}
         </Text>
-      ) : note ? (
-        <Text variant="caption" color="textMuted">
-          {note}
-        </Text>
-      ) : null}
+      ) : typeof note === 'string' ? (
+        <Text variant="caption" style={{ fontFamily: theme.fonts.bold }}>{note}</Text>
+      ) : note ?? null}
       <Button
         label={action.busy ? t.plan.generating : action.label}
         size="lg"
@@ -71,13 +93,15 @@ export function WizardLayout({
   );
 
   const body = (
-    <View style={{ gap: theme.spacing.xl }}>
-      {header}
-      <View style={{ gap: theme.spacing.xs }}>
-        <Text variant="screenTitle">{title}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
-          <Text variant="body" color="textMuted" style={{ flex: 1 }}>{subtitle}</Text>
-          {subtitleAction}
+    <View style={{ gap: theme.spacing.lg }}>
+      <View style={{ gap: theme.spacing.md, paddingHorizontal: fullWidthOptions && !isWide ? gutter : 0 }}>
+        {header}
+        <View style={{ gap: theme.spacing.xs }}>
+          <Text variant="screenTitle">{title}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
+            <Text variant="body" color="textMuted" style={{ flex: 1 }}>{subtitle}</Text>
+            {subtitleAction}
+          </View>
         </View>
       </View>
       {children}
@@ -87,6 +111,8 @@ export function WizardLayout({
   if (isWide) {
     return (
       <ScrollView
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         style={{ flex: 1, backgroundColor: theme.colors.background }}
         contentContainerStyle={{
           paddingTop: layout.headerHeight + theme.spacing['3xl'],
@@ -116,16 +142,17 @@ export function WizardLayout({
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={88} style={{ flex: 1, backgroundColor: theme.colors.background }}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      <Stack.Screen options={{ headerLeft: () => backButton, gestureEnabled: false }} />
       <ScrollView
         contentContainerStyle={{
           // The stack header above already clears the status bar.
-          paddingTop: theme.spacing.sm,
-          paddingHorizontal: gutter,
+          paddingTop: theme.spacing['2xl'],
+          paddingHorizontal: fullWidthOptions ? 0 : gutter,
           paddingBottom: theme.spacing['2xl'],
         }}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       >
         {body}
@@ -134,11 +161,11 @@ export function WizardLayout({
         style={{
           paddingHorizontal: gutter,
           paddingTop: theme.spacing.md,
-          paddingBottom: Math.max(insets.bottom, theme.spacing.lg),
+          paddingBottom: theme.spacing.lg,
         }}
       >
         {footer}
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }

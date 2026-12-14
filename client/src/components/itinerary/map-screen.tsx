@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Linking, Pressable, ScrollView, View } from 'react-native';
+import { Linking, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { CategoryBadges } from '@/components/category-badges';
 import { RouteMap } from '@/components/route-map';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
@@ -28,9 +29,11 @@ const SHEET_INSET = 290;
 export function MapScreen({
   itinerary,
   initialIndex = 0,
+  onBackHome,
 }: {
   itinerary: Itinerary;
   initialIndex?: number;
+  onBackHome?: () => void;
 }) {
   const theme = useTheme();
   const i18n = useI18n();
@@ -38,6 +41,8 @@ export function MapScreen({
   const router = useRouter();
   const { isWide, isDesktop } = useLayout();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const [legendHeight, setLegendHeight] = useState(32);
 
   const { stops } = itinerary;
   const [index, setIndex] = useState(Math.min(initialIndex, Math.max(0, stops.length - 1)));
@@ -76,7 +81,7 @@ export function MapScreen({
       focusedId={following ? (current?.id ?? null) : null}
       onSelect={(point) => goTo(stops.findIndex((stop) => stop.id === point.id))}
       fitKey={fitKey}
-      inset={isDesktop ? undefined : { top: insets.top + 56, bottom: sheetHeight }}
+      inset={isDesktop ? undefined : { top: insets.top + 56 + (itinerary.categoryIds?.length ? legendHeight + theme.spacing.lg : 0), bottom: sheetHeight }}
       style={{ flex: 1 }}
     />
   );
@@ -93,7 +98,7 @@ export function MapScreen({
 
   const panel = current ? (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: theme.spacing.md }}
-      style={{ maxHeight: 400 }}>
+      style={{ maxHeight: Math.min(400, height * 0.55) }}>
       {/* One segment per stop; the ones walked so far are filled. */}
       <View style={{ flexDirection: 'row', gap: theme.spacing.xs }}>
         {stops.map((stop, position) => (
@@ -103,15 +108,16 @@ export function MapScreen({
               flex: 1,
               height: 4,
               borderRadius: 2,
-              backgroundColor: position <= index ? theme.colors.accent : theme.colors.border,
+              backgroundColor: position < index ? theme.colors.success : position === index ? theme.colors.accent : theme.colors.border,
             }}
           />
         ))}
       </View>
 
-      <Text variant="eyebrow" color="eyebrow">
-        {format(t.route.stopCounter, { position: index + 1, total: stops.length })}
-      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: theme.spacing.sm }}>
+        <Text variant="eyebrow" color="eyebrow">{format(t.route.stopCounter, { position: index + 1, total: stops.length })}</Text>
+        {current.categoryIds?.length ? <CategoryBadges categoryIds={current.categoryIds} /> : null}
+      </View>
 
       <Pressable
         onPress={() => router.push(placeHref(current.id))}
@@ -120,7 +126,7 @@ export function MapScreen({
         style={(state) => ({ opacity: state.pressed || isHovered(state) ? 0.7 : 1, gap: 2 })}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
-          <Text variant="title" style={{ flexShrink: 1 }}>
+          <Text variant="categoryTitle" style={{ flexShrink: 1 }}>
             {current.name}
           </Text>
           <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
@@ -134,9 +140,8 @@ export function MapScreen({
 
       <View
         style={{
-          padding: theme.spacing.md,
-          borderRadius: theme.radius.md,
-          backgroundColor: theme.colors.background,
+          paddingTop: theme.spacing.md,
+          borderTopWidth: 1, borderTopColor: theme.colors.border,
         }}
       >
         <Text variant="caption" color="textMuted">
@@ -173,21 +178,26 @@ export function MapScreen({
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.spacing.xs,
-        height: 44,
+        height: 48,
         paddingHorizontal: theme.spacing.lg,
         borderRadius: theme.radius.full,
         backgroundColor: isHovered(state) ? theme.colors.surfaceMuted : theme.colors.surface,
-        ...theme.elevation.card,
+        ...theme.elevation.floating,
       })}
     >
-      {isWide ? <Ionicons name="chevron-back" size={16} color={theme.colors.text} /> : null}
+      {isWide && !onBackHome ? <Ionicons name="chevron-back" size={16} color={theme.colors.text} /> : null}
       <Text variant="bodyStrong">{t.route.itinerary}</Text>
     </Pressable>
   );
 
   const recenterButton = (
-    <IconButton icon="locate-outline" accessibilityLabel={t.route.recenter} onPress={recenter} />
+    <IconButton icon="locate-outline" accessibilityLabel={t.route.recenter} onPress={recenter} style={{ width: 48, height: 48, ...theme.elevation.floating }} />
   );
+  const backControls = <View style={{ flexDirection: 'row', gap: theme.spacing.sm }}>
+    {onBackHome ? <IconButton icon="chevron-back" accessibilityLabel={t.common.goHome} onPress={onBackHome}
+      style={{ width: 48, height: 48, ...theme.elevation.floating }} /> : null}
+    {itineraryPill}
+  </View>;
 
   if (isDesktop) {
     return (
@@ -212,7 +222,7 @@ export function MapScreen({
               zIndex: 1000,
             }}
           >
-            {itineraryPill}
+            {backControls}
             {recenterButton}
           </View>
         </View>
@@ -253,9 +263,17 @@ export function MapScreen({
           zIndex: 1000,
         }}
       >
-        {itineraryPill}
+        {backControls}
         {recenterButton}
       </View>
+
+      {itinerary.categoryIds?.length ? <View onLayout={(event) => setLegendHeight(event.nativeEvent.layout.height)}
+        style={{ position: 'absolute', top: (isWide ? layout.headerHeight : insets.top) + 72,
+          left: theme.spacing.xl, right: theme.spacing.xl, alignItems: 'flex-start', zIndex: 1000 }}>
+        <View style={{ backgroundColor: theme.colors.surface, borderRadius: theme.radius.lg, padding: theme.spacing.sm, ...theme.elevation.floating }}>
+          <CategoryBadges categoryIds={itinerary.categoryIds} dots />
+        </View>
+      </View> : null}
 
       <View onLayout={(event) => setSheetHeight(event.nativeEvent.layout.height)}
         style={{
@@ -267,22 +285,13 @@ export function MapScreen({
           backgroundColor: theme.colors.background,
           borderTopLeftRadius: theme.radius.xl,
           borderTopRightRadius: theme.radius.xl,
-          paddingHorizontal: theme.spacing.xl,
+          paddingHorizontal: theme.spacing['2xl'],
           paddingTop: theme.spacing.md,
           paddingBottom: Math.max(insets.bottom, theme.spacing.lg),
           gap: theme.spacing.md,
           ...theme.elevation.raised,
         }}
       >
-        <View
-          style={{
-            alignSelf: 'center',
-            width: 40,
-            height: 4,
-            borderRadius: 2,
-            backgroundColor: theme.colors.border,
-          }}
-        />
         {panel}
       </View>
     </View>

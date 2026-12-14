@@ -1,27 +1,31 @@
-import { Pressable, View } from 'react-native';
+import { Keyboard, Pressable, View } from 'react-native';
+import { usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { BottomTabBarProps } from 'expo-router/tabs';
 import { Text } from '@/components/ui/text';
 import { useLayout } from '@/hooks/use-layout';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme';
 import { NavIcon } from './nav-icon';
-import { NAV_ITEMS } from './nav-items';
+import { NAV_ITEMS, isActivePath } from './nav-items';
+import { navigateToRoot } from '@/lib/navigation';
 
 /**
- * Bottom navigation from the mockup. On wide web screens the site header takes
- * over navigation, so the bar renders nothing there.
+ * One shared bar outside the stack, including the wizard and result/map screens.
+ * Wide web pages keep header navigation; the generation flow also keeps this bar.
  */
-export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
+export function TabBar() {
   const theme = useTheme();
   const { t } = useI18n();
   const { isWide } = useLayout();
   const insets = useSafeAreaInsets();
+  const pathname = usePathname();
 
-  if (isWide) return null;
+  if (isWide && !pathname.startsWith('/plan/')) return null;
 
   return (
     <View
+      accessibilityRole="tablist"
+      accessibilityLabel={t.common.navigation}
       style={{
         flexDirection: 'row',
         backgroundColor: theme.colors.background,
@@ -32,11 +36,7 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
       }}
     >
       {NAV_ITEMS.map((item) => {
-        const index = state.routes.findIndex((route) => route.name === item.name);
-        const route = state.routes[index];
-        if (!route) return null;
-
-        const focused = state.index === index;
+        const focused = isActivePath(item.href, pathname);
         const color = focused ? theme.colors.accent : theme.colors.textMuted;
 
         return (
@@ -44,14 +44,11 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
             key={item.name}
             accessibilityRole="tab"
             accessibilityState={{ selected: focused }}
+            aria-selected={focused}
             accessibilityLabel={item.label(t)}
             onPress={() => {
-              const event = emitter.emit({
-                type: 'tabPress',
-                target: route.key,
-                canPreventDefault: true,
-              });
-              if (!focused && !event.defaultPrevented) navigateToTab(route.key);
+              Keyboard.dismiss();
+              if (pathname !== item.href) navigateToRoot(item.href);
             }}
             style={{ flex: 1, alignItems: 'center', gap: 4, paddingVertical: theme.spacing.md,
               borderTopWidth: 3, borderTopColor: focused ? theme.colors.accent : 'transparent',

@@ -1,7 +1,9 @@
-import { Pressable, TextInput, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Pressable, View } from 'react-native';
+import { useCallback, useRef } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { WizardLayout } from '@/components/plan/wizard-layout';
 import { Button } from '@/components/ui/button';
+import { NumericField } from '@/components/ui/numeric-field';
 import { Text } from '@/components/ui/text';
 import { usePlan } from '@/context/plan';
 import { useI18n } from '@/i18n';
@@ -9,6 +11,7 @@ import { formatDuration } from '@/lib/format';
 import { WALKING_INTENSITIES } from '@/lib/generator';
 import { isHovered } from '@/lib/interaction';
 import { generationErrorMessage, PLANNED_ROUTE_HREF } from '@/lib/plan-copy';
+import { navigateToRoot } from '@/lib/navigation';
 import { useTheme } from '@/theme';
 
 const DURATIONS = [30, 60, 120, 180, 240, 360, 720];
@@ -18,11 +21,15 @@ export default function PlanTimeStep() {
   const theme = useTheme();
   const i18n = useI18n();
   const { t } = i18n;
-  const router = useRouter();
+  const focused = useRef(false);
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    return () => { focused.current = false; };
+  }, []));
   const { preferences, setMaxMinutes, setWalkingIntensity, generate, generating, failure, ready, historyWriteFailed, retryHistory } = usePlan();
   const validDuration = Number.isInteger(preferences.maxMinutes) && preferences.maxMinutes >= 30 && preferences.maxMinutes <= 720;
   const onGenerate = async () => {
-    if (await generate()) router.push(PLANNED_ROUTE_HREF);
+    if (await generate() && focused.current) navigateToRoot(PLANNED_ROUTE_HREF);
   };
 
   return (
@@ -56,14 +63,9 @@ export default function PlanTimeStep() {
       </View>
       <View style={{ gap: theme.spacing.sm }}>
         <Text variant="bodyStrong">{t.plan.customDuration}</Text>
-        <TextInput
-          value={Number.isFinite(preferences.maxMinutes) ? String(preferences.maxMinutes) : ''}
+        <NumericField value={Number.isFinite(preferences.maxMinutes) ? String(preferences.maxMinutes) : ''}
           onChangeText={(text) => setMaxMinutes(text.trim() === '' ? NaN : Number(text))}
-          inputMode="numeric" accessibilityLabel={t.plan.customDuration} editable={ready && !generating}
-          style={{ padding: theme.spacing.md, borderWidth: 1, borderRadius: theme.radius.md,
-            borderColor: validDuration ? theme.colors.border : theme.colors.danger,
-            color: theme.colors.text, fontFamily: theme.fonts.regular, fontSize: 18 }}
-        />
+          label={t.plan.customDuration} disabled={!ready || generating} invalid={!validDuration} />
         <Text variant="caption" color="textMuted">{t.plan.durationHint}</Text>
       </View>
       <View style={{ gap: theme.spacing.md }}>

@@ -54,6 +54,7 @@ export function Button({
       accessibilityState={{ disabled }}
       style={(state) => [
         {
+          paddingVertical: theme.spacing.md,
           minHeight: size === 'lg' ? 56 : 52,
           paddingHorizontal: theme.spacing['2xl'],
           borderRadius: theme.radius.md,
@@ -72,10 +73,11 @@ export function Button({
           flexDirection: 'row',
           alignItems: 'center',
           gap: theme.spacing.sm,
+          maxWidth: '100%',
         }}
       >
         {icon ? <Ionicons name={icon} size={18} color={iconColor} /> : null}
-        <Text variant="button" color={palette.fg}>
+        <Text variant="button" color={palette.fg} align="center" style={{ flexShrink: 1 }}>
           {label}
         </Text>
       </View>

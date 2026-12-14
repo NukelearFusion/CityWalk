@@ -7,6 +7,9 @@ import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
 import { EmptyState, LoadingState } from '@/components/ui/state-view';
 import { Text } from '@/components/ui/text';
+import { IconButton } from '@/components/ui/icon-button';
+import { useLayout } from '@/hooks/use-layout';
+import { navigateToRoot } from '@/lib/navigation';
 import { usePlan } from '@/context/plan';
 import { useI18n } from '@/i18n';
 import { formatDistance, formatDuration } from '@/lib/format';
@@ -21,13 +24,13 @@ export function PlannedRouteGate({ children }: {
 }) {
   const { t } = useI18n();
   const router = useRouter();
-  const { plan, ready } = usePlan();
+  const { plan, ready, startWizard } = usePlan();
   if (!ready) return <Page edgeTop><LoadingState /></Page>;
   if (!plan) {
     return (
       <Page edgeTop>
         <EmptyState icon="trail-sign-outline" title={t.myRoute.emptyTitle} body={t.myRoute.emptyBody}
-          action={{ label: t.myRoute.cta, onPress: () => router.push('/plan/city') }} />
+          action={{ label: t.myRoute.cta, onPress: () => router.push(startWizard()) }} />
       </Page>
     );
   }
@@ -40,13 +43,15 @@ export function PlannedRouteOverview() {
   const { t, format } = i18n;
   const theme = useTheme();
   const router = useRouter();
-  const { regenerate, generating, failure, canRegenerate, generationRequest, historyWriteFailed, retryHistory } = usePlan();
+  const { regenerate, generating, failure, canRegenerate, generationRequest, historyWriteFailed, retryHistory, startWizard } = usePlan();
+  const { isWide } = useLayout();
   const [excludeCurrent, setExcludeCurrent] = useState(true);
 
   return (
     <PlannedRouteGate>
       {(plan, itinerary) => (
         <RouteOverview
+          leadingAction={isWide ? <IconButton icon="chevron-back" accessibilityLabel={t.common.goHome} onPress={() => navigateToRoot()} /> : undefined}
           itinerary={itinerary}
           eyebrow={format(t.plan.eyebrow, { city: plan.city.name })}
           headerActions={<RouteActions route={plan} request={generationRequest} busy={generating}
@@ -81,7 +86,7 @@ export function PlannedRouteOverview() {
                 </>
               ) : null}
               <Button label={t.plan.change} variant="outline" disabled={generating}
-                onPress={() => router.push('/plan/city')} />
+                onPress={() => router.push(startWizard(true))} />
               {failure ? (
                 <Text variant="body" color="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">
                   {generationErrorMessage(failure, i18n)} {t.plan.keepCurrent}

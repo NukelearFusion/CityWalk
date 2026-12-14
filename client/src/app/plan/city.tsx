@@ -8,6 +8,7 @@ import { Text } from '@/components/ui/text';
 import { Tile } from '@/components/ui/tile';
 import { useCities } from '@/api/queries';
 import { useSelectedCity } from '@/context/city';
+import { usePlan } from '@/context/plan';
 import { useI18n } from '@/i18n';
 import { cityTone } from '@/lib/tone';
 import { useTheme } from '@/theme';
@@ -17,8 +18,10 @@ export default function PlanCityStep() {
   const theme = useTheme();
   const { t, plural } = useI18n();
   const router = useRouter();
-  const { city: selectedCity, setSlug } = useSelectedCity();
+  const { setSlug } = useSelectedCity();
+  const { preferences, setCityId } = usePlan();
   const cities = useCities();
+  const selectedCity = cities.data?.find((city) => city.id === preferences.cityId);
 
   return (
     <WizardLayout
@@ -43,7 +46,7 @@ export default function PlanCityStep() {
               <Card
                 key={city.id}
                 selected={selected}
-                onPress={() => setSlug(city.slug)}
+                onPress={() => { setSlug(city.slug); setCityId(city.id); }}
                 accessibilityLabel={city.name}
                 style={{
                   flexDirection: 'row',

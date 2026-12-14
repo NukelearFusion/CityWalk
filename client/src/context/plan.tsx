@@ -1,6 +1,7 @@
 import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react';
+import type { Href } from 'expo-router';
 import { useGenerateRoute } from '@/api/queries';
 import { useAddRouteHistory } from '@/api/route-library';
 import { useRouteSession } from '@/hooks/use-route-session';
@@ -17,11 +18,16 @@ import { readJson, writeJson } from '@/lib/storage';
 import type { CategoryId, GenerateRouteRequest, WalkingIntensity } from '@/types/api';
 import { useSelectedCity } from './city';
 
-// Separate from the retired presentation model and group-budget preferences.
-const PREFERENCES_KEY = 'trasa.generator.preferences.v2';
+// Completed route snapshots persist; unfinished wizard drafts never use storage.
 const PLAN_KEY = 'trasa.generator.current.v2';
+export const WIZARD_PATHS = ['/plan/city', '/plan/interests', '/plan/budget', '/plan/time'] as const;
+export type WizardStep = 1 | 2 | 3 | 4;
 
 interface PlanState {
+  wizardStep: WizardStep | null;
+  visitWizardStep: (step: WizardStep) => void;
+  startWizard: (fromLastRoute?: boolean) => Href;
+  setCityId: (id: string) => void;
   preferences: Omit<GenerateRouteRequest, 'excludePlaceIds'>;
   setCategoryIds: (ids: CategoryId[]) => void;
   toggleCategory: (id: CategoryId) => void;
@@ -51,9 +57,12 @@ export function PlanProvider({ children }: { children: ReactNode }) {
 
 function ScopedPlanProvider({ children, scope }: { children: ReactNode; scope: RouteScope | null }) {
   const { city } = useSelectedCity();
-  const [preferences, setPreferences] = useState<GeneratorPreferences & { budgetInput: BudgetInput }>({
-    ...DEFAULT_GENERATOR_PREFERENCES, budgetInput: DEFAULT_BUDGET_INPUT,
-  });
+  // Only successful route snapshots are restored. An unfinished draft belongs to this runtime.
+  const [preferences, setPreferences] = useState<GeneratorPreferences & { budgetInput: BudgetInput }>(() => ({
+    ...DEFAULT_GENERATOR_PREFERENCES, categoryIds: [], budgetInput: { ...DEFAULT_BUDGET_INPUT },
+  }));
+  const [wizardStep, setWizardStep] = useState<WizardStep | null>(null);
+  const [draftCityId, setDraftCityId] = useState<string | null>(null);
   const [plan, setPlan] = useState<ViewableRoute | null>(null);
   const [lastRequest, setLastRequest] = useState<GenerateRouteRequest | null>(null);
   const [ready, setReady] = useState(false);
@@ -71,13 +80,8 @@ function ScopedPlanProvider({ children, scope }: { children: ReactNode; scope: R
     alive.current = true;
     if (!scope) return () => { alive.current = false; };
     let active = true;
-    void Promise.all([
-      readJson<unknown>(scopedStorageKey(PREFERENCES_KEY, scope)), readJson<{ route: unknown; request: GenerateRouteRequest | null }>(scopedStorageKey(PLAN_KEY, scope)),
-    ]).then(([savedPreferences, saved]) => {
+    void readJson<{ route: unknown; request: GenerateRouteRequest | null }>(scopedStorageKey(PLAN_KEY, scope)).then((saved) => {
       if (!active) return;
-      const restored = restoreGeneratorPreferences(savedPreferences);
-      const budgetInput = restoreBudgetInput((savedPreferences as { budgetInput?: unknown } | null)?.budgetInput, restored.budgetPln);
-      setPreferences({ ...restored, budgetPln: budgetAmount(budgetInput), budgetInput });
       if (saved && isViewableRoute(saved.route) &&
         (saved.request === null || (validateGenerationRequest(saved.request).length === 0 && saved.request.cityId === saved.route.city.id))) {
         setPlan(saved.route);
@@ -90,11 +94,7 @@ function ScopedPlanProvider({ children, scope }: { children: ReactNode; scope: R
 
   const update = useCallback((patch: Partial<GeneratorPreferences & { budgetInput: BudgetInput }>) => {
     if (!ready || busy || !scope) return;
-    setPreferences((current) => {
-      const next = { ...current, ...patch };
-      void writeJson(scopedStorageKey(PREFERENCES_KEY, scope), next);
-      return next;
-    });
+    setPreferences((current) => ({ ...current, ...patch }));
     setFailure(null);
   }, [ready, busy, scope]);
 
@@ -120,6 +120,7 @@ function ScopedPlanProvider({ children, scope }: { children: ReactNode; scope: R
       setLastRequest(result.request);
       void writeJson(scopedStorageKey(PLAN_KEY, scope), result);
       await persistHistory(createRouteEntry(result.route, result.request));
+      if (alive.current) setWizardStep(null);
       return alive.current;
     } catch (error) {
       if (alive.current) setFailure(generationFailure(error));
@@ -131,7 +132,7 @@ function ScopedPlanProvider({ children, scope }: { children: ReactNode; scope: R
   }, [ready, scope, runGeneration, persistHistory, unrecorded]);
 
   const request: Omit<GenerateRouteRequest, 'excludePlaceIds'> = {
-    cityId: city?.id ?? '', categoryIds: preferences.categoryIds, budgetPln: preferences.budgetPln,
+    cityId: draftCityId ?? city?.id ?? '', categoryIds: preferences.categoryIds, budgetPln: preferences.budgetPln,
     maxMinutes: preferences.maxMinutes, walkingIntensity: preferences.walkingIntensity,
   };
   const generate = () => submit(request);
@@ -140,9 +141,23 @@ function ScopedPlanProvider({ children, scope }: { children: ReactNode; scope: R
     // Use the successful route's request even if the wizard or selected city changed.
     return submit(regenerationRequest(lastRequest, excludePlaceIds));
   };
+  const visitWizardStep = useCallback((step: WizardStep) => setWizardStep((current) => current === null ? null : step), []);
 
   return (
     <PlanContext.Provider value={{
+      wizardStep,
+      visitWizardStep,
+      startWizard: (fromLastRoute = false) => {
+        if (!ready || busy || !scope) return '/';
+        if (wizardStep && !fromLastRoute) return WIZARD_PATHS[wizardStep - 1];
+        const next = restoreGeneratorPreferences(fromLastRoute ? lastRequest : null);
+        setPreferences({ ...next, budgetInput: restoreBudgetInput(null, next.budgetPln) });
+        setDraftCityId(fromLastRoute && lastRequest ? lastRequest.cityId : city?.id ?? null);
+        setWizardStep(1);
+        setFailure(null);
+        return WIZARD_PATHS[0];
+      },
+      setCityId: (id) => { if (ready && !busy && scope) setDraftCityId(id); },
       preferences: request,
       setCategoryIds: (ids) => update({ categoryIds: INTEREST_CATEGORY_IDS.filter((id) => ids.includes(id)) }),
       toggleCategory: (id) => INTEREST_CATEGORY_IDS.some((supported) => supported === id) && update({ categoryIds: preferences.categoryIds.includes(id)

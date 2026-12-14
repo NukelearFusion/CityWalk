@@ -48,7 +48,7 @@ export function IconButton({
         style,
       ]}
     >
-      <Ionicons name={icon} size={20} color={theme.colors.accent} />
+      <Ionicons name={icon} size={20} color={theme.colors.text} />
     </Pressable>
   );
 }

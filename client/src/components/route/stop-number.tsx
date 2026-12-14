@@ -1,16 +1,18 @@
 import { View } from 'react-native';
 import { Text } from '@/components/ui/text';
+import type { CategoryId } from '@/types/api';
 import { useTheme } from '@/theme';
 
 export interface StopNumberProps {
   position: number;
+  categoryId?: CategoryId;
   size?: number;
   /** White ring, used where the marker sits on a map or a coloured surface. */
   ringed?: boolean;
 }
 
-/** Terracotta numbered disc — the same mark in lists and on the map. */
-export function StopNumber({ position, size = 28, ringed = false }: StopNumberProps) {
+/** Category-colored stop disc, shared by the timeline and native map. */
+export function StopNumber({ position, categoryId, size = 26, ringed = false }: StopNumberProps) {
   const theme = useTheme();
 
   return (
@@ -19,7 +21,7 @@ export function StopNumber({ position, size = 28, ringed = false }: StopNumberPr
         width: size,
         height: size,
         borderRadius: size / 2,
-        backgroundColor: theme.colors.accent,
+        backgroundColor: categoryId ? theme.categoryPalette[categoryId].marker : theme.colors.accent,
         alignItems: 'center',
         justifyContent: 'center',
         borderWidth: ringed ? 2 : 0,

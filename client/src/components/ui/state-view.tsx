@@ -21,7 +21,7 @@ export function EmptyState({ icon, title, body, action }: EmptyStateProps) {
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
-        paddingHorizontal: theme.spacing['3xl'],
+        paddingHorizontal: theme.spacing.lg,
         paddingVertical: theme.spacing['4xl'],
         gap: theme.spacing.md,
       }}
@@ -39,7 +39,7 @@ export function EmptyState({ icon, title, body, action }: EmptyStateProps) {
         <Ionicons name={icon} size={28} color={theme.colors.textMuted} />
       </View>
 
-      <Text variant="heading" align="center">
+      <Text variant="sectionTitle" align="center">
         {title}
       </Text>
       <Text variant="body" color="textMuted" align="center">
@@ -63,7 +63,7 @@ export function LoadingState() {
   const theme = useTheme();
 
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ flex: 1, minHeight: 120, alignItems: 'center', justifyContent: 'center', padding: theme.spacing.xl }}>
       <ActivityIndicator color={theme.colors.accent} />
     </View>
   );

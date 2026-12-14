@@ -14,7 +14,7 @@ function countryCode(country: string): string {
 }
 
 /** The "Poznań, PL ⌄" pill and the list it opens. */
-export function CityPicker() {
+export function CityPicker({ compact = false }: { compact?: boolean }) {
   const theme = useTheme();
   const { t } = useI18n();
   const { city, setSlug } = useSelectedCity();
@@ -33,14 +33,14 @@ export function CityPicker() {
           flexDirection: 'row',
           alignItems: 'center',
           gap: theme.spacing.xs,
-          paddingHorizontal: theme.spacing.lg,
+          paddingHorizontal: compact ? 0 : theme.spacing.lg,
           minHeight: HIT_SLOP_SIZE,
           flexShrink: 1,
           borderRadius: theme.radius.full,
-          backgroundColor: theme.colors.surface,
-          borderWidth: 1,
+          backgroundColor: compact ? 'transparent' : theme.colors.surface,
+          borderWidth: compact ? 0 : 1,
           borderColor: isHovered(state) ? theme.colors.accent : theme.colors.border,
-          ...theme.elevation.card,
+          ...(compact ? {} : theme.elevation.card),
         })}
       >
         <Text variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>{label}</Text>

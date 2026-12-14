@@ -1,37 +1,29 @@
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { useTheme } from '@/theme';
 
-export interface StatItem {
-  value: string;
-  label: string;
-}
+export interface StatItem { value: string; label: string }
 
-/** "3.5 h / duration · 3.1 km / walking · …" — the row of route figures. */
+/** Primary figures form the compact reference row; all additional API figures remain visible. */
 export function StatsCard({ items }: { items: StatItem[] }) {
   const theme = useTheme();
-
+  const { width } = useWindowDimensions();
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        rowGap: theme.spacing.lg,
-        paddingVertical: theme.spacing.md,
-        borderTopWidth: 1, borderBottomWidth: 1, borderColor: theme.colors.border,
-        paddingHorizontal: theme.spacing.sm,
-      }}
-    >
-      {items.map((item, index) => (
-        <View key={item.label} style={{ flexGrow: 1, flexBasis: items.length > 4 ? (index < 4 ? '25%' : '50%') : 0, alignItems: 'flex-start', gap: 2 }}>
-          <Text variant="heading" style={{ fontSize: 19, lineHeight: 24 }}>
-            {item.value}
-          </Text>
-          <Text variant="label" color="textMuted">
-            {item.label}
-          </Text>
-        </View>
-      ))}
+    <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: theme.colors.border }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: theme.spacing.md, paddingVertical: theme.spacing.md }}>
+        {items.slice(0, 4).map((item) => (
+          <View key={item.label} style={{ width: width < 360 ? '50%' : '25%', gap: 2, paddingRight: theme.spacing.xs }}>
+            <Text variant="sectionTitle" style={{ fontSize: item.value.length > 7 ? 15 : 18, lineHeight: 24, flexShrink: 1 }}>{item.value}</Text>
+            <Text variant="label" color="textMuted" style={{ fontSize: 10 }}>{item.label}</Text>
+          </View>
+        ))}
+      </View>
+      {items.length > 4 ? <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: theme.colors.border, paddingVertical: theme.spacing.sm, gap: theme.spacing.lg }}>
+        {items.slice(4).map((item) => <View key={item.label} style={{ flex: 1, gap: 2 }}>
+          <Text variant="caption" style={{ fontFamily: theme.fonts.bold }}>{item.value}</Text>
+          <Text variant="label" color="textMuted" style={{ fontSize: 10 }}>{item.label}</Text>
+        </View>)}
+      </View> : null}
     </View>
   );
 }

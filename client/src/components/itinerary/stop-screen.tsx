@@ -28,7 +28,7 @@ export function PlaceDetails({ stop, eyebrow, back, backLabel, showPlaceLink = f
   const insets = useSafeAreaInsets();
   const i18n = useI18n();
   const { t } = i18n;
-  const { isDesktop } = useLayout();
+  const { isDesktop, isWide, gutter } = useLayout();
   const router = useRouter();
   const metadata = [
     { label: t.place.address, value: stop.address },
@@ -37,16 +37,16 @@ export function PlaceDetails({ stop, eyebrow, back, backLabel, showPlaceLink = f
   ].filter((item) => item.value !== undefined && item.value !== '');
 
   const hero = (
-    <View style={{ height: isDesktop ? 440 : 290, overflow: 'hidden', backgroundColor: theme.colors.surfaceMuted }}>
+    <View style={{ height: isDesktop ? 440 : 290 + (isWide ? 0 : insets.top), overflow: 'hidden', backgroundColor: theme.colors.surfaceMuted }}>
       {stop.imageUrl ? <Image source={{ uri: stop.imageUrl }} accessibilityLabel={stop.name} contentFit="cover" style={{ flex: 1 }} />
         : <CityGeometry style={{ flex: 1 }} />}
       <IconButton icon="chevron-back" accessibilityLabel={backLabel} onPress={back}
-        style={{ position: 'absolute', top: theme.spacing['2xl'], left: theme.spacing['2xl'] }} />
+        style={{ position: 'absolute', top: (isWide ? 0 : insets.top) + theme.spacing['2xl'], left: gutter }} />
     </View>
   );
   const body = (
     <View style={{ gap: theme.spacing.lg }}>
-      {eyebrow ? <Text variant="eyebrow" color="accent">{eyebrow}</Text> : null}
+      {eyebrow ? <Text variant="eyebrow" style={{ color: stop.categoryIds?.[0] ? theme.categoryPalette[stop.categoryIds[0]].ink : theme.colors.accent }}>{eyebrow}</Text> : null}
       <Text variant={isDesktop ? 'displayXL' : 'display'} accessibilityRole="header">{stop.name}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1, borderTopColor: theme.colors.text,
         borderBottomWidth: 1, borderBottomColor: theme.colors.border }}>
@@ -59,21 +59,21 @@ export function PlaceDetails({ stop, eyebrow, back, backLabel, showPlaceLink = f
           </View>
         ))}
       </View>
-      {stop.description ? <Text variant="body">{stop.description}</Text> : null}
+      {stop.description ? <Text variant="body" style={{ fontSize: 14.5, lineHeight: 23 }}>{stop.description}</Text> : null}
       {showPlaceLink ? <Button label={t.place.details} onPress={() => router.push(placeHref(stop.id))} variant="outline" /> : null}
     </View>
   );
   const action = <Button label={backLabel} size="lg" onPress={back} />;
 
   return (
-    <Page edgeTop contentStyle={isDesktop ? undefined : { marginHorizontal: -theme.spacing['2xl'], width: 'auto', alignSelf: 'stretch' }}
+    <Page fullBleed={!isWide} edgeTop
       footer={isDesktop ? undefined : <View style={{ padding: theme.spacing['2xl'], paddingBottom: Math.max(insets.bottom, theme.spacing['2xl']) }}>{action}</View>}>
       {isDesktop ? (
         <View style={{ flexDirection: 'row', gap: theme.spacing['4xl'] }}>
           <View style={{ width: '42%' }}>{hero}</View>
           <View style={{ flex: 1, gap: theme.spacing['3xl'] }}>{body}{action}</View>
         </View>
-      ) : <>{hero}<View style={{ padding: theme.spacing['2xl'] }}>{body}</View></>}
+      ) : <>{hero}<View style={{ padding: isWide ? 0 : gutter, paddingTop: theme.spacing.xl }}>{body}</View></>}
     </Page>
   );
 }

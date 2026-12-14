@@ -21,7 +21,7 @@ export function SectionHeader({ title, caption, action }: SectionHeaderProps) {
         gap: theme.spacing.md,
       }}
     >
-      <Text variant="heading">{title}</Text>
+      <Text variant="sectionTitle" style={{ flexShrink: 1 }}>{title}</Text>
 
       {action ? (
         <Pressable
@@ -35,7 +35,7 @@ export function SectionHeader({ title, caption, action }: SectionHeaderProps) {
           </Text>
         </Pressable>
       ) : caption ? (
-        <Text variant="caption" color="textMuted">
+        <Text variant="label" color="textMuted" style={{ flexShrink: 1, textAlign: 'right' }}>
           {caption}
         </Text>
       ) : null}
