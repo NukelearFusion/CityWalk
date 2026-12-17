@@ -38,7 +38,7 @@
     "places:import:food": "node --import tsx scripts/places-preview/import-osm-food.ts",
     "places:review:food": "node --import tsx scripts/places-preview/review-food.ts",
     "places:review:hours": "node --import tsx scripts/places-preview/review-hours.ts",
-    "places:hosted:build": "prisma generate --schema apps/api/prisma/places-preview/schema.prisma",
+    "places:hosted:build": "npm run build --workspace=@citywalk/shared && prisma generate --schema apps/api/prisma/places-preview/schema.prisma",
     "places:hosted:start": "prisma migrate deploy --schema apps/api/prisma/places-preview/schema.prisma && node --import tsx scripts/places-preview/hosted-seed.ts && node --import tsx scripts/places-preview/hosted.ts"
   },
   "devDependencies": {
