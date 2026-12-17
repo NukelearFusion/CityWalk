@@ -68,31 +68,16 @@ export function mountRoutes(
   });
   app.get('/api/v1/cities', emptyQuery, noBody, async (_req, res, next) => {
     try {
-      const data = await db.$transaction(
-        async (tx) => {
-          const cities = await tx.city.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] });
-          const routes = await tx.route.findMany({
-            where: { status: 'PUBLISHED' },
-            include: routeInclude,
-          });
-          const counts = new Map<string, number>();
-          for (const route of routes.filter(isPublicRoute))
-            counts.set(route.cityId, (counts.get(route.cityId) ?? 0) + 1);
-          return cities.map((city) => ({
-            id: city.id,
-            slug: city.slug,
-            name: city.name,
-            country: city.country,
-            description: city.description,
-            coverImageUrl: city.coverImageUrl,
-            centerLatitude: city.centerLatitude,
-            centerLongitude: city.centerLongitude,
-            defaultZoom: city.defaultZoom,
-            routeCount: counts.get(city.id) ?? 0,
-          }));
-        },
-        { isolationLevel: 'RepeatableRead' },
-      );
+      // Exactly the City schema of the contract, which allows no other fields.
+      const data = (
+        await db.city.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] })
+      ).map((city) => ({
+        id: city.id,
+        name: city.name,
+        description: city.description,
+        centerLatitude: city.centerLatitude,
+        centerLongitude: city.centerLongitude,
+      }));
       res.json({ data });
     } catch (e) {
       next(e);

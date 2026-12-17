@@ -352,11 +352,16 @@ test('cities count only publicly readable routes and allow local browser CORS', 
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('access-control-allow-origin'), 'http://localhost:8082');
   const { data: cities } = (await r.json()) as {
-    data: { id: string; routeCount: number; slug: string }[];
+    data: Record<string, unknown>[];
   };
   const city = cities.find((c) => c.id === cityId)!;
-  assert.ok(city.slug);
-  assert.equal(city.routeCount, (await list('?cityId=' + cityId)).body.data.length);
+  assert.deepEqual(Object.keys(city).sort(), [
+    'centerLatitude',
+    'centerLongitude',
+    'description',
+    'id',
+    'name',
+  ]);
   const denied = await fetch(base + '/api/v1/cities', {
     headers: { Origin: 'https://untrusted.invalid' },
   });
