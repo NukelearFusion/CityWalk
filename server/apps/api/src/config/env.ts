@@ -87,6 +87,12 @@ const envSchema = z
     SMTP_PASSWORD: optional(),
     SMTP_FROM: optional(),
 
+    /**
+     * Brevo transactional e-mail over HTTPS. Takes precedence over SMTP, which
+     * hosts such as Render's free tier block. The sender is SMTP_FROM.
+     */
+    BREVO_API_KEY: optional(),
+
     /** Seed credentials for the first administrator. Only read by `npm run db:seed`. */
     SEED_ADMIN_EMAIL: optional(z.string().email()),
     SEED_ADMIN_PASSWORD: optional(),
@@ -109,11 +115,12 @@ const envSchema = z
 
       // Administrator sign-in depends on delivering a code by e-mail. Without a
       // transport, production would start and then lock every administrator out.
-      if (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASSWORD) {
+      if (!env.BREVO_API_KEY && (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASSWORD)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['SMTP_HOST'],
-          message: 'SMTP_HOST, SMTP_USER and SMTP_PASSWORD are required in production',
+          message:
+            'BREVO_API_KEY, or SMTP_HOST, SMTP_USER and SMTP_PASSWORD, are required in production',
         });
       }
     }
@@ -143,4 +150,6 @@ export const hasImageHosting = Boolean(
 export const hasAi = Boolean(env.GEMINI_API_KEY);
 
 /** Whether one-time codes can actually be delivered. */
-export const hasMailTransport = Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD);
+export const hasMailTransport = Boolean(
+  env.BREVO_API_KEY || (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD),
+);

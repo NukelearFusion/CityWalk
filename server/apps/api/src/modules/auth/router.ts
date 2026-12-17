@@ -70,16 +70,15 @@ async function sendVerificationCode(user: Pick<User, 'id' | 'email'>): Promise<v
       verificationAttempts: 0,
     },
   });
-  try {
-    await sendMail({
-      to: user.email,
-      subject: 'CityWalk — kod weryfikacyjny',
-      text: `Twój kod weryfikacyjny CityWalk: ${code}\n\nKod jest ważny ${VERIFICATION.codeTtlMinutes} minut.`,
-    });
-  } catch (error) {
-    // Delivery failures must not reveal whether the address has an account.
+  // Not awaited: the generic 202 never depends on delivery, and a slow mail
+  // server must neither delay it nor reveal by timing that the account exists.
+  sendMail({
+    to: user.email,
+    subject: 'CityWalk — kod weryfikacyjny',
+    text: `Twój kod weryfikacyjny CityWalk: ${code}\n\nKod jest ważny ${VERIFICATION.codeTtlMinutes} minut.`,
+  }).catch((error: unknown) => {
     logger.error({ err: error }, 'Verification email could not be sent');
-  }
+  });
 }
 
 const accepted = { data: { verificationRequired: true } } as const;
