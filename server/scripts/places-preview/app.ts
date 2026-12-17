@@ -64,6 +64,12 @@ export function createPlacesApp(
   secret: Uint8Array,
   test = false,
   walkingProvider?: WalkingProvider,
+  corsOrigins: string[] = [
+    'http://localhost:8081',
+    'http://127.0.0.1:8081',
+    'http://localhost:8082',
+    'http://127.0.0.1:8082',
+  ],
 ) {
   if (secret.length < 32) throw new Error('Preview signing key must contain at least 32 bytes');
   const app = express();
@@ -71,12 +77,7 @@ export function createPlacesApp(
   app.use(helmet());
   app.use(
     cors({
-      origin: [
-        'http://localhost:8081',
-        'http://127.0.0.1:8081',
-        'http://localhost:8082',
-        'http://127.0.0.1:8082',
-      ],
+      origin: corsOrigins,
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Accept', 'Content-Type', 'Authorization'],
     }),
