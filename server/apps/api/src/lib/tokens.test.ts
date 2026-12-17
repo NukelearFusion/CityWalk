@@ -6,29 +6,32 @@ process.env.DATABASE_URL = 'postgresql://test:test@127.0.0.1:1/tokens_no_databas
 process.env.JWT_SECRET = 'tokens-test-only-secret-at-least-32-characters';
 process.env.RECOVERY_EMAIL = 'tokens-test@example.com';
 
-const { createSessionToken, verifySessionToken, createChallengeToken } =
+const { createAccessToken, verifyAccessToken, createRefreshToken, hashRefreshToken } =
   await import('./tokens.js');
 
-describe('session tokens', () => {
-  it('carry the session id next to the account', async () => {
-    const { token } = await createSessionToken({ id: 'user_1', role: 'USER' }, 'session_1');
-
-    const claims = await verifySessionToken(token);
-
+describe('access tokens', () => {
+  it('name the account', async () => {
+    const claims = await verifyAccessToken(await createAccessToken('user_1'));
     assert.equal(claims?.sub, 'user_1');
-    assert.equal(claims?.sessionId, 'session_1');
-  });
-
-  it('are not accepted in place of a challenge token and vice versa', async () => {
-    const challenge = await createChallengeToken('user_1', 'challenge_1', 10);
-
-    assert.equal(await verifySessionToken(challenge), null);
+    assert.equal(typeof claims?.issuedAt, 'number');
   });
 
   it('reject a tampered signature', async () => {
-    const { token } = await createSessionToken({ id: 'user_1', role: 'USER' }, 'session_1');
-    const [header, payload] = token.split('.');
+    const [header, payload] = (await createAccessToken('user_1')).split('.');
+    assert.equal(await verifyAccessToken(`${header}.${payload}.AAAA`), null);
+  });
+});
 
-    assert.equal(await verifySessionToken(`${header}.${payload}.AAAA`), null);
+describe('refresh tokens', () => {
+  it('are opaque and never verify as access tokens', async () => {
+    const token = createRefreshToken();
+    assert.equal(await verifyAccessToken(token), null);
+    assert.notEqual(createRefreshToken(), token);
+  });
+
+  it('are stored only as a digest', () => {
+    const token = createRefreshToken();
+    assert.match(hashRefreshToken(token), /^[0-9a-f]{64}$/);
+    assert.notEqual(hashRefreshToken(token), token);
   });
 });

@@ -12,13 +12,14 @@ const { createApp } = await import('../../app.js');
 const { prisma, disconnectPrisma } = await import('../../lib/prisma.js');
 const { hashPassword } = await import('../../lib/password.js');
 const { hashCode } = await import('../../lib/codes.js');
-const { createChallengeToken } = await import('../../lib/tokens.js');
 const { installMemoryDb } = await import('../../test-support/memory-db.js');
 
 type MemoryDb = ReturnType<typeof installMemoryDb>;
 
-const PASSWORD = 'Spacer2026';
-const WEB_ORIGIN = 'http://localhost:8081';
+/** Request examples from docs/api/openapi.yaml. */
+const EMAIL = 'user@example.com';
+const PASSWORD = 'a-long-example-password';
+const NEW_PASSWORD = 'another-long-example-password';
 
 let server: Server;
 let base: string;
@@ -31,7 +32,7 @@ before(async () => {
   });
   const address = server.address();
   assert.ok(address && typeof address !== 'string');
-  base = `http://127.0.0.1:${address.port}/api/v1/auth`;
+  base = `http://127.0.0.1:${address.port}/api/v1`;
 });
 
 beforeEach(() => {
@@ -48,381 +49,320 @@ after(async () => {
   await disconnectPrisma();
 });
 
-interface Call {
-  timeoutMs?: number;
-  body?: unknown;
-  cookie?: string;
-  bearer?: string;
-  headers?: Record<string, string>;
-}
-
-async function call(method: string, path: string, options: Call = {}) {
-  const headers: Record<string, string> = { ...options.headers };
-  if (options.body !== undefined) headers['content-type'] = 'application/json';
-  if (options.cookie) headers['cookie'] = options.cookie;
-  if (options.bearer) headers['authorization'] = `Bearer ${options.bearer}`;
-
+async function call(method: string, path: string, body?: unknown, bearer?: string) {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (bearer) headers['Authorization'] = `Bearer ${bearer}`;
   const response = await fetch(base + path, {
     method,
     headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await response.text();
   return {
     status: response.status,
-    body: text ? JSON.parse(text) : null,
-    cookie: response.headers.get('set-cookie') ?? '',
+    headers: response.headers,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- arbitrary response bodies
+    json: (text ? JSON.parse(text) : undefined) as Record<string, any> | undefined,
   };
 }
 
-/** `name=value` of the session cookie, ready to send back. */
-const sessionCookie = (setCookie: string) => setCookie.split(';')[0] ?? '';
-
-async function registerViaWeb(email = 'ola@example.com') {
-  const response = await call('POST', '/register', {
-    body: { email, password: PASSWORD, displayName: 'Ola' },
-    headers: { origin: WEB_ORIGIN },
-  });
-  assert.equal(response.status, 201);
-  return sessionCookie(response.cookie);
-}
-
-async function seedUser(overrides: Record<string, unknown> = {}) {
+async function addUser(options: { verified?: boolean; role?: string; password?: string } = {}) {
   return prisma.user.create({
     data: {
-      email: 'jan@example.com',
-      displayName: 'Jan',
-      passwordHash: await hashPassword(PASSWORD),
-      ...overrides,
-    } as never,
+      email: EMAIL,
+      displayName: 'user',
+      passwordHash: await hashPassword(options.password ?? PASSWORD),
+      role: (options.role ?? 'USER') as 'USER',
+      emailVerifiedAt: options.verified === false ? null : new Date(),
+    },
   });
 }
 
-describe('registration', () => {
-  it('opens a cookie session for the web client', async () => {
-    const response = await call('POST', '/register', {
-      body: { email: 'Ola@Example.com', password: PASSWORD, displayName: 'Ola' },
-      headers: { origin: WEB_ORIGIN },
-    });
+async function login() {
+  const response = await call('POST', '/auth/login', { email: EMAIL, password: PASSWORD });
+  assert.equal(response.status, 200);
+  return response.json!.data as {
+    accessToken: string;
+    refreshToken: string;
+    refreshExpiresAt: string;
+  };
+}
 
-    assert.equal(response.status, 201);
-    assert.equal(response.body.user.email, 'ola@example.com');
-    assert.equal(response.body.user.role, 'USER');
-    assert.equal(response.body.session, undefined);
-    assert.match(response.cookie, /citywalk_session=/);
-    assert.match(response.cookie, /HttpOnly/i);
+describe('POST /auth/register', () => {
+  it('accepts the contract example with a generic 202 and no session', async () => {
+    const response = await call('POST', '/auth/register', { email: EMAIL, password: PASSWORD });
+    assert.equal(response.status, 202);
+    assert.deepEqual(response.json, { data: { verificationRequired: true } });
+    assert.equal(response.headers.get('cache-control'), 'no-store');
 
-    const me = await call('GET', '/me', { cookie: sessionCookie(response.cookie) });
-    assert.equal(me.status, 200);
-    assert.equal(me.body.user.displayName, 'Ola');
-  });
-
-  it('never stores the password itself', async () => {
-    await registerViaWeb();
-    const stored = db.rows.user[0]!['passwordHash'] as string;
-    assert.ok(stored.startsWith('scrypt$'));
-    assert.ok(!stored.includes(PASSWORD));
-  });
-
-  it('ignores an attempt to pick a role', async () => {
-    const response = await call('POST', '/register', {
-      body: { email: 'eve@example.com', password: PASSWORD, displayName: 'Eve', role: 'ADMIN' },
-    });
-    assert.equal(response.status, 201);
-    assert.equal(response.body.user.role, 'USER');
-  });
-
-  it('rejects a password built from the e-mail address', async () => {
-    const response = await call('POST', '/register', {
-      body: { email: 'katarzyna@example.com', password: 'Katarzyna1', displayName: 'Kasia' },
-    });
-    assert.equal(response.status, 400);
-    assert.equal(response.body.error.code, 'VALIDATION_ERROR');
-  });
-
-  it('rejects a display name with control characters', async () => {
-    const response = await call('POST', '/register', {
-      body: { email: 'x@example.com', password: PASSWORD, displayName: 'Ola\u0000' },
-    });
-    assert.equal(response.status, 400);
-  });
-
-  it('reports a taken address as a conflict', async () => {
-    await registerViaWeb();
-    const response = await call('POST', '/register', {
-      body: { email: 'ola@example.com', password: PASSWORD, displayName: 'Ola 2' },
-    });
-    assert.equal(response.status, 409);
-  });
-});
-
-describe('sign-in', () => {
-  it('answers the same for a wrong password and an unknown account', async () => {
-    await seedUser();
-
-    const wrongPassword = await call('POST', '/login', {
-      body: { email: 'jan@example.com', password: 'Nieprawda1' },
-    });
-    const unknown = await call('POST', '/login', {
-      body: { email: 'nobody@example.com', password: PASSWORD },
-    });
-
-    assert.equal(wrongPassword.status, 401);
-    assert.deepEqual(wrongPassword.body, unknown.body);
-  });
-
-  it('refuses a disabled account with the same message', async () => {
-    await seedUser({ isActive: false });
-    const response = await call('POST', '/login', {
-      body: { email: 'jan@example.com', password: PASSWORD },
-    });
-    assert.equal(response.status, 401);
-    assert.equal(response.body.error.message, 'Invalid e-mail or password');
-  });
-
-  it('records a cookie session for a traveller', async () => {
-    await seedUser();
-    const response = await call('POST', '/login', {
-      body: { email: 'jan@example.com', password: PASSWORD },
-      headers: { origin: WEB_ORIGIN, 'user-agent': 'Firefox' },
-    });
-
-    assert.equal(response.status, 200);
-    assert.equal(response.body.twoFactor, false);
-    assert.equal(db.rows.session.length, 1);
-    assert.equal(db.rows.session[0]!['transport'], 'COOKIE');
-    assert.equal(db.rows.session[0]!['userAgent'], 'Firefox');
-  });
-});
-
-describe('mobile sessions', () => {
-  it('hand the token over in the body when a native app asks for it', async () => {
-    await seedUser();
-    const response = await call('POST', '/login', {
-      body: { email: 'jan@example.com', password: PASSWORD },
-      headers: { 'x-session-transport': 'bearer' },
-    });
-
-    assert.equal(response.status, 200);
-    assert.equal(response.cookie, '');
-    assert.equal(typeof response.body.session.token, 'string');
-    assert.ok(Date.parse(response.body.session.expiresAt) > Date.now());
-    assert.equal(db.rows.session[0]!['transport'], 'BEARER');
-
-    const me = await call('GET', '/me', { bearer: response.body.session.token });
-    assert.equal(me.status, 200);
-    assert.equal(me.body.user.email, 'jan@example.com');
-  });
-
-  it('are not issued to a browser page, which gets the httpOnly cookie instead', async () => {
-    await seedUser();
-    const response = await call('POST', '/login', {
-      body: { email: 'jan@example.com', password: PASSWORD },
-      headers: { 'x-session-transport': 'bearer', origin: WEB_ORIGIN },
-    });
-
-    assert.equal(response.status, 200);
-    assert.equal(response.body.session, undefined);
-    assert.match(response.cookie, /citywalk_session=/);
-  });
-});
-
-describe('signing out', () => {
-  it('makes the old cookie useless, not just forgotten', async () => {
-    const cookie = await registerViaWeb();
-
-    const logout = await call('POST', '/logout', { cookie, headers: { origin: WEB_ORIGIN } });
-    assert.equal(logout.status, 204);
-
-    const me = await call('GET', '/me', { cookie });
-    assert.equal(me.status, 401);
-  });
-
-  it('everywhere ends the other sessions too', async () => {
-    const first = await registerViaWeb();
-    const second = await call('POST', '/login', {
-      body: { email: 'ola@example.com', password: PASSWORD },
-      headers: { 'x-session-transport': 'bearer' },
-    });
-
-    const logoutAll = await call('POST', '/logout-all', { cookie: first });
-    assert.equal(logoutAll.status, 204);
-
-    assert.equal((await call('GET', '/me', { cookie: first })).status, 401);
-    assert.equal((await call('GET', '/me', { bearer: second.body.session.token })).status, 401);
-  });
-
-  it('rejects a token whose session expired', async () => {
-    const cookie = await registerViaWeb();
-    db.rows.session[0]!['expiresAt'] = new Date(Date.now() - 1000);
-
-    assert.equal((await call('GET', '/me', { cookie })).status, 401);
-  });
-});
-
-describe('session list', () => {
-  it('shows the account its own sessions and marks the current one', async () => {
-    const cookie = await registerViaWeb();
-    await call('POST', '/login', {
-      body: { email: 'ola@example.com', password: PASSWORD },
-      headers: { 'x-session-transport': 'bearer', 'user-agent': 'CityWalk iOS' },
-    });
-
-    const list = await call('GET', '/sessions', { cookie });
-
-    assert.equal(list.status, 200);
-    assert.equal(list.body.data.length, 2);
-    assert.equal(list.body.data.filter((s: { current: boolean }) => s.current).length, 1);
-    assert.ok(list.body.data.some((s: { userAgent: string }) => s.userAgent === 'CityWalk iOS'));
-  });
-
-  it('revokes another session of the same account', async () => {
-    const cookie = await registerViaWeb();
-    const phone = await call('POST', '/login', {
-      body: { email: 'ola@example.com', password: PASSWORD },
-      headers: { 'x-session-transport': 'bearer' },
-    });
-    const phoneSession = db.rows.session.find((row) => row['transport'] === 'BEARER')!;
-
-    const revoke = await call('DELETE', `/sessions/${phoneSession['id']}`, { cookie });
-
-    assert.equal(revoke.status, 204);
-    assert.equal((await call('GET', '/me', { bearer: phone.body.session.token })).status, 401);
-    assert.equal((await call('GET', '/me', { cookie })).status, 200);
-  });
-
-  it('cannot touch a session of somebody else', async () => {
-    const cookie = await registerViaWeb();
-    await registerViaWeb('other@example.com');
-    const foreign = db.rows.session[1]!;
-
-    const revoke = await call('DELETE', `/sessions/${foreign['id']}`, { cookie });
-
-    assert.equal(revoke.status, 404);
-    assert.equal(foreign['revokedAt'], null);
-  });
-});
-
-describe('profile', () => {
-  it('changes the display name', async () => {
-    const cookie = await registerViaWeb();
-    const response = await call('PATCH', '/me', { cookie, body: { displayName: 'Aleksandra' } });
-
-    assert.equal(response.status, 200);
-    assert.equal(response.body.user.displayName, 'Aleksandra');
-  });
-
-  it('deletes a traveller account only with the current password', async () => {
-    const cookie = await registerViaWeb();
-
-    const wrong = await call('DELETE', '/me', { cookie, body: { password: 'Nieprawda1' } });
-    assert.equal(wrong.status, 400);
-    assert.equal(db.rows.user.length, 1);
-
-    const right = await call('DELETE', '/me', { cookie, body: { password: PASSWORD } });
-    assert.equal(right.status, 204);
-    assert.equal(db.rows.user.length, 0);
-  });
-
-  it('does not let an administrator delete their own account here', async () => {
-    const admin = await seedUser({ role: 'ADMIN' });
-    await prisma.session.create({
-      data: { userId: admin.id, transport: 'COOKIE', expiresAt: new Date(Date.now() + 60_000) },
-    });
-    const { createSessionToken } = await import('../../lib/tokens.js');
-    const { token } = await createSessionToken(admin, db.rows.session[0]!['id'] as string);
-
-    const response = await call('DELETE', '/me', {
-      cookie: `citywalk_session=${token}`,
-      body: { password: PASSWORD },
-    });
-
-    assert.equal(response.status, 403);
-    assert.equal(db.rows.user.length, 1);
-  });
-});
-
-describe('one-time codes', () => {
-  async function adminWithChallenge(attempts: number) {
-    const admin = await seedUser({ role: 'SUPER_ADMIN' });
-    const challenge = await prisma.loginChallenge.create({
-      data: {
-        userId: admin.id,
-        codeHash: await hashCode('123456'),
-        attempts,
-        expiresAt: new Date(Date.now() + 60_000),
-      } as never,
-    });
-    return createChallengeToken(admin.id, challenge.id, 10);
-  }
-
-  it('accept the right code within the attempt limit', async () => {
-    const challengeToken = await adminWithChallenge(2);
-    const response = await call('POST', '/login/verify', {
-      body: { challengeToken, code: '123456' },
-    });
-    assert.equal(response.status, 200);
-    assert.equal(response.body.user.role, 'SUPER_ADMIN');
-  });
-
-  it('refuse even the right code once the attempts are used up', async () => {
-    const challengeToken = await adminWithChallenge(3);
-    const response = await call('POST', '/login/verify', {
-      body: { challengeToken, code: '123456' },
-    });
-    assert.equal(response.status, 400);
+    const [user] = db.rows.user;
+    assert.equal(user!['email'], EMAIL);
+    assert.equal(user!['role'], 'USER');
+    assert.equal(user!['emailVerifiedAt'], null);
+    assert.equal(user!['displayName'], 'user');
+    assert.ok(user!['verificationCodeHash']);
     assert.equal(db.rows.session.length, 0);
   });
 
-  it('work only once', async () => {
-    const challengeToken = await adminWithChallenge(0);
-    const first = await call('POST', '/login/verify', { body: { challengeToken, code: '123456' } });
-    const second = await call('POST', '/login/verify', {
-      body: { challengeToken, code: '123456' },
+  it('normalises the address and gives an existing one the same answer, unchanged', async () => {
+    const existing = await addUser();
+    const response = await call('POST', '/auth/register', {
+      email: '  USER@Example.com ',
+      password: 'a-different-long-password',
     });
-    assert.equal(first.status, 200);
-    assert.equal(second.status, 400);
+    assert.equal(response.status, 202);
+    assert.deepEqual(response.json, { data: { verificationRequired: true } });
+    assert.equal(db.rows.user.length, 1);
+    assert.equal(db.rows.user[0]!['passwordHash'], existing.passwordHash);
+  });
+
+  it('rejects displayName and other unknown fields', async () => {
+    const response = await call('POST', '/auth/register', {
+      email: EMAIL,
+      password: PASSWORD,
+      displayName: 'Vasya',
+    });
+    assert.equal(response.status, 400);
+    assert.equal(response.json!.error.code, 'VALIDATION_ERROR');
+  });
+
+  it('applies the 12-character password policy', async () => {
+    const response = await call('POST', '/auth/register', { email: EMAIL, password: 'short' });
+    assert.equal(response.status, 400);
+    assert.equal(response.json!.error.issues[0].path, 'password');
   });
 });
 
-describe('password recovery', () => {
-  it('answers before the code is generated and mailed', async () => {
-    await seedUser();
-    // Stands in for a slow mail server: the transaction that creates the code never finishes.
-    const original = prisma.$transaction;
-    (prisma as unknown as { $transaction: unknown }).$transaction = () => new Promise(() => {});
+describe('POST /auth/verify-email', () => {
+  async function pending(code: string) {
+    const user = await addUser({ verified: false });
+    db.rows.user[0]!['verificationCodeHash'] = await hashCode(code);
+    db.rows.user[0]!['verificationExpiresAt'] = new Date(Date.now() + 600_000);
+    return user;
+  }
 
-    try {
-      const started = Date.now();
-      const response = await call('POST', '/reset/request', {
-        body: { email: 'jan@example.com' },
-        timeoutMs: 1000,
-      });
-      assert.equal(response.status, 200);
-      assert.deepEqual(response.body, { ok: true });
-      assert.ok(Date.now() - started < 1000);
-    } finally {
-      (prisma as unknown as { $transaction: unknown }).$transaction = original;
+  it('verifies with the latest code and grants no session', async () => {
+    await pending('012345');
+    const response = await call('POST', '/auth/verify-email', { email: EMAIL, code: '012345' });
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.json, { data: { emailVerified: true } });
+    assert.ok(db.rows.user[0]!['emailVerifiedAt']);
+    assert.equal(db.rows.user[0]!['verificationCodeHash'], null);
+    assert.equal(db.rows.session.length, 0);
+  });
+
+  it('answers wrong, unknown and used codes with the same 400', async () => {
+    await pending('012345');
+    const wrong = await call('POST', '/auth/verify-email', { email: EMAIL, code: '999999' });
+    const unknown = await call('POST', '/auth/verify-email', {
+      email: 'nobody@example.com',
+      code: '012345',
+    });
+    await call('POST', '/auth/verify-email', { email: EMAIL, code: '012345' });
+    const used = await call('POST', '/auth/verify-email', { email: EMAIL, code: '012345' });
+    for (const response of [wrong, unknown, used]) {
+      assert.equal(response.status, 400);
+      assert.equal(response.json!.error.code, 'INVALID_VERIFICATION_CODE');
     }
   });
 
-  it('signs every session out once the password is replaced', async () => {
-    const cookie = await registerViaWeb();
-    const user = db.rows.user[0]!;
-    await prisma.passwordReset.create({
-      data: {
-        userId: user['id'],
-        codeHash: await hashCode('654321'),
-        expiresAt: new Date(Date.now() + 60_000),
-      } as never,
-    });
+  it('consumes the code after five failed attempts', async () => {
+    await pending('012345');
+    for (let i = 0; i < 5; i++)
+      await call('POST', '/auth/verify-email', { email: EMAIL, code: '999999' });
+    const response = await call('POST', '/auth/verify-email', { email: EMAIL, code: '012345' });
+    assert.equal(response.status, 400);
+    assert.equal(response.json!.error.code, 'INVALID_VERIFICATION_CODE');
+  });
 
-    const response = await call('POST', '/reset/confirm', {
-      body: { email: 'ola@example.com', code: '654321', newPassword: 'NoweHaslo2026' },
-    });
+  it('rejects an expired code', async () => {
+    await pending('012345');
+    db.rows.user[0]!['verificationExpiresAt'] = new Date(Date.now() - 1);
+    const response = await call('POST', '/auth/verify-email', { email: EMAIL, code: '012345' });
+    assert.equal(response.status, 400);
+  });
+});
 
+describe('POST /auth/resend-verification', () => {
+  it('replaces the code of an unverified account', async () => {
+    await addUser({ verified: false });
+    db.rows.user[0]!['verificationCodeHash'] = 'old';
+    const response = await call('POST', '/auth/resend-verification', { email: EMAIL });
+    assert.equal(response.status, 202);
+    assert.deepEqual(response.json, { data: { verificationRequired: true } });
+    assert.notEqual(db.rows.user[0]!['verificationCodeHash'], 'old');
+  });
+
+  it('answers unknown addresses the same way', async () => {
+    const response = await call('POST', '/auth/resend-verification', {
+      email: 'nobody@example.com',
+    });
+    assert.equal(response.status, 202);
+  });
+});
+
+describe('POST /auth/login', () => {
+  it('returns the TokenSession of the contract', async () => {
+    await addUser();
+    const response = await call('POST', '/auth/login', { email: EMAIL, password: PASSWORD });
     assert.equal(response.status, 200);
-    assert.equal((await call('GET', '/me', { cookie })).status, 401);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const data = response.json!.data;
+    assert.deepEqual(Object.keys(data).sort(), [
+      'accessToken',
+      'expiresIn',
+      'refreshExpiresAt',
+      'refreshToken',
+      'tokenType',
+    ]);
+    assert.equal(data.tokenType, 'Bearer');
+    assert.equal(data.expiresIn, 900);
+    const ttl = new Date(data.refreshExpiresAt).getTime() - Date.now();
+    assert.ok(ttl > 604_700_000 && ttl <= 604_800_000);
+    assert.notEqual(db.rows.session[0]!['refreshTokenHash'], data.refreshToken);
+  });
+
+  it('shares one 401 for a wrong password and an unknown account', async () => {
+    await addUser();
+    const wrong = await call('POST', '/auth/login', { email: EMAIL, password: 'wrong-password' });
+    const unknown = await call('POST', '/auth/login', {
+      email: 'nobody@example.com',
+      password: PASSWORD,
+    });
+    for (const response of [wrong, unknown]) {
+      assert.equal(response.status, 401);
+      assert.equal(response.json!.error.code, 'UNAUTHORIZED');
+      assert.equal(response.headers.get('www-authenticate'), 'Bearer');
+    }
+  });
+
+  it('reveals EMAIL_NOT_VERIFIED only after a correct password', async () => {
+    await addUser({ verified: false });
+    const response = await call('POST', '/auth/login', { email: EMAIL, password: PASSWORD });
+    assert.equal(response.status, 403);
+    assert.equal(response.json!.error.code, 'EMAIL_NOT_VERIFIED');
+  });
+});
+
+describe('GET /user/me', () => {
+  it('restores the identity with the access token', async () => {
+    const user = await addUser();
+    const { accessToken } = await login();
+    const response = await call('GET', '/user/me', undefined, accessToken);
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.json, {
+      data: { id: user.id, email: EMAIL, emailVerified: true, role: 'user' },
+    });
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  });
+
+  it('maps administrators to role admin', async () => {
+    await addUser({ role: 'SUPER_ADMIN' });
+    const { accessToken } = await login();
+    const response = await call('GET', '/user/me', undefined, accessToken);
+    assert.equal(response.json!.data.role, 'admin');
+  });
+
+  it('never accepts a refresh token as a bearer credential', async () => {
+    await addUser();
+    const { refreshToken } = await login();
+    const response = await call('GET', '/user/me', undefined, refreshToken);
+    assert.equal(response.status, 401);
+  });
+
+  it('rejects unknown query fields', async () => {
+    await addUser();
+    const { accessToken } = await login();
+    const response = await call('GET', '/user/me?x=1', undefined, accessToken);
+    assert.equal(response.status, 400);
+  });
+});
+
+describe('POST /auth/refresh and /auth/logout', () => {
+  it('issues new access with the same refresh token and expiry', async () => {
+    await addUser();
+    const session = await login();
+    const response = await call('POST', '/auth/refresh', { refreshToken: session.refreshToken });
+    assert.equal(response.status, 200);
+    assert.equal(response.json!.data.refreshToken, session.refreshToken);
+    assert.equal(response.json!.data.refreshExpiresAt, session.refreshExpiresAt);
+    assert.equal(response.json!.data.expiresIn, 900);
+  });
+
+  it('logout revokes that session only, repeatably', async () => {
+    await addUser();
+    const first = await login();
+    const second = await login();
+    const logout = await call('POST', '/auth/logout', { refreshToken: first.refreshToken });
+    assert.equal(logout.status, 204);
+    assert.equal(
+      (await call('POST', '/auth/logout', { refreshToken: first.refreshToken })).status,
+      204,
+    );
+    assert.equal(
+      (await call('POST', '/auth/logout', { refreshToken: 'unknown-token' })).status,
+      204,
+    );
+    assert.equal(
+      (await call('POST', '/auth/refresh', { refreshToken: first.refreshToken })).status,
+      401,
+    );
+    assert.equal(
+      (await call('POST', '/auth/refresh', { refreshToken: second.refreshToken })).status,
+      200,
+    );
+  });
+});
+
+describe('POST /auth/change-password', () => {
+  it('invalidates every credential, the caller included, and issues none', async () => {
+    await addUser();
+    const session = await login();
+    const response = await call(
+      'POST',
+      '/auth/change-password',
+      { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
+      session.accessToken,
+    );
+    assert.equal(response.status, 204);
+    assert.equal((await call('GET', '/user/me', undefined, session.accessToken)).status, 401);
+    assert.equal(
+      (await call('POST', '/auth/refresh', { refreshToken: session.refreshToken })).status,
+      401,
+    );
+    const relogin = await call('POST', '/auth/login', { email: EMAIL, password: NEW_PASSWORD });
+    assert.equal(relogin.status, 200);
+  });
+
+  it('reports CURRENT_PASSWORD_INVALID and an unchanged new password', async () => {
+    await addUser();
+    const { accessToken } = await login();
+    const wrong = await call(
+      'POST',
+      '/auth/change-password',
+      { currentPassword: 'wrong-password', newPassword: NEW_PASSWORD },
+      accessToken,
+    );
+    assert.equal(wrong.status, 400);
+    assert.equal(wrong.json!.error.code, 'CURRENT_PASSWORD_INVALID');
+
+    const same = await call(
+      'POST',
+      '/auth/change-password',
+      { currentPassword: PASSWORD, newPassword: PASSWORD },
+      accessToken,
+    );
+    assert.equal(same.status, 400);
+    assert.equal(same.json!.error.code, 'VALIDATION_ERROR');
+    assert.equal(same.json!.error.issues[0].path, 'newPassword');
+  });
+
+  it('requires the access bearer', async () => {
+    const response = await call('POST', '/auth/change-password', {
+      currentPassword: PASSWORD,
+      newPassword: NEW_PASSWORD,
+    });
+    assert.equal(response.status, 401);
   });
 });

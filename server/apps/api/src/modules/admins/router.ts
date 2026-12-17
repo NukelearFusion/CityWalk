@@ -11,7 +11,7 @@ import { hashPassword } from '../../lib/password.js';
 import { prisma } from '../../lib/prisma.js';
 import { requireSuperAdmin } from '../../middleware/auth.js';
 import { validate, validated } from '../../middleware/validate.js';
-import { assertPasswordPolicy } from '../auth/service.js';
+import { assertNewPassword } from '../auth/policy.js';
 
 /**
  * Administrator management.
@@ -82,7 +82,7 @@ adminsRouter.post('/', validate('body', createAdminSchema), async (req, res) => 
     'body',
   ) as CreateAdminInput;
 
-  assertPasswordPolicy(password, 'ADMIN');
+  assertNewPassword(password, 'password');
 
   const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) {
@@ -96,6 +96,8 @@ adminsRouter.post('/', validate('body', createAdminSchema), async (req, res) => 
       passwordHash: await hashPassword(password),
       role: 'ADMIN',
       mustChangePassword: true,
+      // Provisioned by a super administrator, who vouches for the address.
+      emailVerifiedAt: new Date(),
     },
     select: {
       id: true,
@@ -153,7 +155,7 @@ adminsRouter.post(
     const { newPassword } = validated<z.ZodObject<{ newPassword: z.ZodString }>>(req, 'body');
 
     const target = await loadManageableAdmin(id, req.user!.id);
-    assertPasswordPolicy(newPassword, 'ADMIN');
+    assertNewPassword(newPassword);
 
     await prisma.user.update({
       where: { id: target.id },

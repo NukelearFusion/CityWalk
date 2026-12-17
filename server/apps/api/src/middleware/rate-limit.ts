@@ -11,7 +11,7 @@ const body: ApiErrorBody = {
  * Builds a limiter that answers with the standard error envelope.
  * Disabled under test, where the suite deliberately hammers the endpoints.
  */
-function createLimiter(options: Partial<Options>) {
+export function createLimiter(options: Partial<Options>) {
   return rateLimit({
     standardHeaders: 'draft-7',
     legacyHeaders: false,

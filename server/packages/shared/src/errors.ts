@@ -16,6 +16,10 @@ export const ERROR_CODES = [
   'NOT_ENOUGH_PLACES',
   // Tryb AI is not configured on this server or Gemini did not answer.
   'AI_UNAVAILABLE',
+  // Contract authentication (docs/api/openapi.yaml).
+  'EMAIL_NOT_VERIFIED',
+  'INVALID_VERIFICATION_CODE',
+  'CURRENT_PASSWORD_INVALID',
   'INTERNAL_ERROR',
 ] as const;
 

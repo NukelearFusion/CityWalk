@@ -26,6 +26,7 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
   if (res.headersSent) return;
 
   if (error instanceof HttpError) {
+    if (error.status === 401) res.set('WWW-Authenticate', 'Bearer');
     const body: ApiErrorBody = {
       error: {
         code: error.code,

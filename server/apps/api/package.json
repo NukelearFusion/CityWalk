@@ -7,12 +7,13 @@
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "prisma generate && tsc -p tsconfig.json",
-    "start": "node dist/index.js",
+    "build": "npm run db:generate && tsc -p tsconfig.json",
+    "start": "npm run db:deploy:places && node --import tsx ../../scripts/places-preview/hosted-seed.ts && node --import tsx dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "db:generate": "prisma generate",
+    "db:generate": "prisma generate && prisma generate --schema prisma/places-preview/schema.prisma",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
+    "db:deploy:places": "prisma migrate deploy --schema prisma/places-preview/schema.prisma",
     "db:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",
     "test": "node --import tsx --test \"src/**/*.test.ts\""

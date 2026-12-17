@@ -70,6 +70,8 @@ export function createPlacesApp(
     'http://localhost:8082',
     'http://127.0.0.1:8082',
   ],
+  /** Issuer and audience of accepted admin tokens; the main API passes its own. */
+  tokenIssuer = issuer,
 ) {
   if (secret.length < 32) throw new Error('Preview signing key must contain at least 32 bytes');
   const app = express();
@@ -130,8 +132,8 @@ export function createPlacesApp(
       try {
         const { payload } = await jwtVerify(authorization.slice(7), secret, {
           algorithms: ['HS256'],
-          issuer,
-          audience: issuer,
+          issuer: tokenIssuer,
+          audience: tokenIssuer,
         });
         sub = payload.sub;
         issuedAt = payload.iat ?? 0;

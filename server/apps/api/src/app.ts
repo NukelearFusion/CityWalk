@@ -1,5 +1,4 @@
 import express, { type Express, Router } from 'express';
-import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
@@ -9,20 +8,17 @@ import { prisma } from './lib/prisma.js';
 import { HttpError } from './lib/http-error.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { generalLimiter } from './middleware/rate-limit.js';
-import { authRouter } from './modules/auth/router.js';
+import { authRouter, userRouter } from './modules/auth/router.js';
 import { adminsRouter } from './modules/admins/router.js';
 import { adminCitiesRouter } from './modules/cities/admin-router.js';
-import { publicCitiesRouter } from './modules/cities/public-router.js';
-import { adminRoutesRouter } from './modules/routes/admin-router.js';
-import { publicRoutesRouter } from './modules/routes/public-router.js';
 import { favoritesRouter } from './modules/favorites/router.js';
 import { plannerRouter } from './modules/planner/router.js';
 import { savedPlansRouter } from './modules/saved-plans/router.js';
-import { publicCategoriesRouter } from './modules/categories/router.js';
 import { aiRouter } from './modules/ai/router.js';
 import swaggerUi from 'swagger-ui-express';
 import { parse } from 'yaml';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 /**
  * Assembles the HTTP application.
@@ -30,10 +26,10 @@ import { readFileSync } from 'node:fs';
  * Kept separate from the server start-up so tests can exercise the app without
  * binding a port.
  */
-export function createApp(): Express {
+export function createApp(options: { places?: Express } = {}): Express {
   const app = express();
 
-  const openApiPath = new URL('../../../../docs/api/openapi.yaml', import.meta.url).pathname;
+  const openApiPath = fileURLToPath(new URL('../../../../docs/api/openapi.yaml', import.meta.url));
 
   const specification = parse(readFileSync(openApiPath, 'utf8'));
   app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(specification));
@@ -79,7 +75,6 @@ export function createApp(): Express {
   // A body large enough for any payload this API accepts, and small enough that
   // an oversized one is rejected before it is parsed.
   app.use(express.json({ limit: '100kb' }));
-  app.use(cookieParser());
 
   if (!isTest) {
     app.use(pinoHttp({ logger }));
@@ -100,20 +95,21 @@ export function createApp(): Express {
   const v1 = Router();
 
   v1.use('/auth', authRouter);
-  v1.use('/cities', publicCitiesRouter);
-  v1.use('/categories', publicCategoriesRouter);
-  // Before the public routes router, whose `/:slug` would otherwise match first.
+  v1.use('/user', userRouter);
+  // Before the Places API, whose `/routes/:id` would otherwise match first.
   v1.use('/routes/plan', plannerRouter);
-  v1.use('/routes', publicRoutesRouter);
   v1.use('/favorites', favoritesRouter);
   v1.use('/saved-plans', savedPlansRouter);
   v1.use('/ai', aiRouter);
 
   v1.use('/admin/admins', adminsRouter);
   v1.use('/admin/cities', adminCitiesRouter);
-  v1.use('/admin/routes', adminRoutesRouter);
 
   app.use('/api/v1', v1);
+
+  // Cities, categories, routes, Places, route generation and their
+  // administration, as the contract describes them (scripts/places-preview).
+  if (options.places) app.use(options.places);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
