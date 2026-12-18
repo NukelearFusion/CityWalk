@@ -26,6 +26,7 @@
     "db:down": "docker compose down",
     "db:migrate": "npm run db:migrate --workspace=@citywalk/api",
     "db:seed": "npm run db:seed --workspace=@citywalk/api",
+    "admin:create": "npm run admin:create --workspace=@citywalk/api",
     "db:studio": "npm run db:studio --workspace=@citywalk/api",
     "db:places:verify": "node scripts/verify-places-migration.mjs",
     "places:dev": "tsx scripts/places-preview/start.ts",
