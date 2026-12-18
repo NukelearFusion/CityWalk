@@ -1,30 +1,28 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { logger } from './lib/logger.js';
-import { disconnectPrisma } from './lib/prisma.js';
-import { purgeOldSessions } from './lib/sessions.js';
-import { purgeExpiredChallenges } from './modules/auth/service.js';
+import { disconnectPrisma, prisma } from './lib/prisma.js';
+import { loadPlacesApp } from './modules/places/load.js';
 
-const app = createApp();
+const app = createApp({ places: await loadPlacesApp() });
 
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT, environment: env.NODE_ENV }, 'API listening');
 });
 
 /**
- * Expired sign-in and recovery codes are unusable the moment they lapse; this
- * only stops the tables from growing without bound. Hourly is frequent enough
- * and cheap: both queries hit an index on `expiresAt`.
+ * Ended refresh sessions are unusable the moment they lapse; this only stops
+ * the table from growing without bound. Hourly is frequent enough and cheap:
+ * the query hits an index on `expiresAt`.
  */
 const PURGE_INTERVAL_MS = 60 * 60 * 1000;
 
 const purgeTimer = setInterval(() => {
-  purgeExpiredChallenges().catch((error: unknown) => {
-    logger.error({ err: error }, 'Failed to purge expired challenges');
-  });
-  purgeOldSessions().catch((error: unknown) => {
-    logger.error({ err: error }, 'Failed to purge old sessions');
-  });
+  prisma.session
+    .deleteMany({ where: { expiresAt: { lt: new Date() } } })
+    .catch((error: unknown) => {
+      logger.error({ err: error }, 'Failed to purge expired sessions');
+    });
 }, PURGE_INTERVAL_MS);
 
 // Does not hold the process open on its own.

@@ -1,127 +1,66 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
-import type { UserRole } from '@citywalk/shared';
 import { env } from '../config/env.js';
 
-const secret = new TextEncoder().encode(env.JWT_SECRET);
+/**
+ * Credentials of the contract authentication (docs/api/openapi.yaml).
+ *
+ * An access token is a 15-minute signed JWT naming the account. A refresh token
+ * is an opaque random string; only its SHA-256 digest is stored, so reading the
+ * sessions table does not reveal a usable credential. The two can never be
+ * confused: a refresh token is not a JWT and fails signature verification.
+ */
+
+/** Signing key, shared with the Places API admin guard. */
+export const accessTokenSecret = new TextEncoder().encode(env.JWT_SECRET);
 
 const ALGORITHM = 'HS256';
-const ISSUER = 'citywalk-api';
-const AUDIENCE = 'citywalk-client';
+/** Issuer and audience of access tokens, shared with the Places API admin guard. */
+export const ACCESS_TOKEN_ISSUER = 'citywalk-access';
 
-/** When a session opened now stops being valid. Whole seconds, like the `exp` claim. */
-export function sessionExpiry(from = Date.now()): Date {
-  return new Date((Math.floor(from / 1000) + env.SESSION_TTL_HOURS * 3600) * 1000);
-}
+/** Access token lifetime, seconds (`expiresIn` in the contract). */
+export const ACCESS_TOKEN_TTL_SECONDS = 900;
+/** Refresh session lifetime from login, seconds. Never extended. */
+export const REFRESH_TTL_SECONDS = 604800;
 
-export interface SessionClaims {
+export interface AccessClaims {
   /** User id. */
   sub: string;
-  role: UserRole;
-  /** Row in the `sessions` table; revoking it ends this token before it expires. */
-  sessionId: string;
   /** Issued-at, in seconds. Compared against the account's `tokensValidFrom`. */
   issuedAt: number;
 }
 
-/** Issues a signed session token for the given account and session row. */
-export async function createSessionToken(
-  user: { id: string; role: UserRole },
-  sessionId: string,
-  expiresAt: Date = sessionExpiry(),
-): Promise<{ token: string; expiresAt: Date }> {
+export async function createAccessToken(userId: string): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-
-  const token = await new SignJWT({ role: user.role, sid: sessionId })
+  return new SignJWT({})
     .setProtectedHeader({ alg: ALGORITHM })
-    .setSubject(user.id)
+    .setSubject(userId)
     .setIssuedAt(now)
-    .setIssuer(ISSUER)
-    .setAudience(AUDIENCE)
-    .setExpirationTime(Math.floor(expiresAt.getTime() / 1000))
-    .sign(secret);
-
-  return { token, expiresAt };
+    .setIssuer(ACCESS_TOKEN_ISSUER)
+    .setAudience(ACCESS_TOKEN_ISSUER)
+    .setExpirationTime(now + ACCESS_TOKEN_TTL_SECONDS)
+    .sign(accessTokenSecret);
 }
 
-/**
- * Verifies signature, expiry, issuer and audience.
- * Returns `null` for any invalid token — callers treat that as "not signed in"
- * and never need to distinguish the reason.
- */
-export async function verifySessionToken(token: string): Promise<SessionClaims | null> {
+/** Returns `null` for any invalid token; callers never need the reason. */
+export async function verifyAccessToken(token: string): Promise<AccessClaims | null> {
   try {
-    const { payload } = await jwtVerify(token, secret, {
+    const { payload } = await jwtVerify(token, accessTokenSecret, {
       algorithms: [ALGORITHM],
-      issuer: ISSUER,
-      audience: AUDIENCE,
+      issuer: ACCESS_TOKEN_ISSUER,
+      audience: ACCESS_TOKEN_ISSUER,
     });
-
-    const { sub, role, sid, iat } = payload;
-    if (
-      typeof sub !== 'string' ||
-      typeof role !== 'string' ||
-      typeof sid !== 'string' ||
-      typeof iat !== 'number'
-    ) {
-      return null;
-    }
-
-    return { sub, role: role as UserRole, sessionId: sid, issuedAt: iat };
+    if (typeof payload.sub !== 'string' || typeof payload.iat !== 'number') return null;
+    return { sub: payload.sub, issuedAt: payload.iat };
   } catch {
     return null;
   }
 }
 
-/**
- * Token that carries the first step of a two-step sign-in.
- *
- * It proves the password was already verified and names the pending challenge,
- * but grants no access on its own: only the verify endpoint accepts it, and
- * only together with the code sent by e-mail.
- */
-const CHALLENGE_AUDIENCE = 'citywalk-login-challenge';
-
-export interface ChallengeClaims {
-  /** User id. */
-  sub: string;
-  /** Challenge record id. */
-  challengeId: string;
+export function createRefreshToken(): string {
+  return randomBytes(32).toString('base64url');
 }
 
-export async function createChallengeToken(
-  userId: string,
-  challengeId: string,
-  ttlMinutes: number,
-): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
-
-  return (
-    new SignJWT({ cid: challengeId })
-      .setProtectedHeader({ alg: ALGORITHM })
-      .setSubject(userId)
-      .setIssuedAt(now)
-      .setIssuer(ISSUER)
-      .setAudience(CHALLENGE_AUDIENCE)
-      // Slightly longer than the code itself, so an expiring code produces a
-      // "wrong or expired code" message rather than an opaque session error.
-      .setExpirationTime(now + (ttlMinutes + 2) * 60)
-      .sign(secret)
-  );
-}
-
-export async function verifyChallengeToken(token: string): Promise<ChallengeClaims | null> {
-  try {
-    const { payload } = await jwtVerify(token, secret, {
-      algorithms: [ALGORITHM],
-      issuer: ISSUER,
-      audience: CHALLENGE_AUDIENCE,
-    });
-
-    const { sub, cid } = payload;
-    if (typeof sub !== 'string' || typeof cid !== 'string') return null;
-
-    return { sub, challengeId: cid };
-  } catch {
-    return null;
-  }
+export function hashRefreshToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
 }

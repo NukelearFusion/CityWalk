@@ -7,12 +7,11 @@
 
 [build.environment]
   NODE_VERSION = "22"
-  # The site calls its own /api, which Netlify forwards to Render (below).
-  # Same-origin requests keep the session cookie first-party, so browsers that
-  # block third-party cookies (Safari, Brave) still let people sign in.
+  # The production site calls the real API on Render. The client requires an
+  # absolute URL and sends bearer tokens, so no cookie proxy is involved.
   # Baked into the bundle at build time; file-based settings override the UI.
-  EXPO_PUBLIC_API_MOCK = "true"
-  EXPO_PUBLIC_API_URL = "/api/v1"
+  EXPO_PUBLIC_API_MOCK = "false"
+  EXPO_PUBLIC_API_URL = "https://citywalk-api-7n8v.onrender.com/api/v1"
 
 # Public frontend previews use fixtures while the backend is developed separately.
 # No API URL or Mapbox token is required by the mock API / Leaflet web map.
@@ -22,7 +21,7 @@
 # API proxy. Listed before the SPA rule so /api never falls through to index.html.
 [[redirects]]
   from = "/api/*"
-  to = "https://citywalk-api-qke1.onrender.com/api/:splat"
+  to = "https://citywalk-api-7n8v.onrender.com/api/:splat"
   status = 200
   force = true
 
