@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "npm run db:generate && tsc -p tsconfig.json",
-    "start": "npm run db:deploy:places && node --import tsx ../../scripts/places-preview/hosted-seed.ts && node --import tsx dist/index.js",
+    "start": "npm run db:deploy:places && node --import tsx ../../scripts/places-preview/hosted-seed.ts && node --import tsx ../../scripts/places-preview/demo-places.ts && node --import tsx dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "db:generate": "prisma generate && prisma generate --schema prisma/places-preview/schema.prisma",
     "db:migrate": "prisma migrate dev",
