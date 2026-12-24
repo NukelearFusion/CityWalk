@@ -43,7 +43,8 @@
     "places:hosted:start": "prisma migrate deploy --schema apps/api/prisma/places-preview/schema.prisma && node --import tsx scripts/places-preview/hosted-seed.ts && node --import tsx scripts/places-preview/hosted.ts",
     "places:transfer:plan": "node --import tsx scripts/places-preview/plan-reviewed-food-transfer.ts",
     "places:transfer:rehearse": "node --import tsx scripts/places-preview/plan-reviewed-food-transfer.ts --rehearse",
-    "places:transfer:apply-local": "node --import tsx scripts/places-preview/apply-reviewed-food-local.ts --apply-local-main"
+    "places:transfer:apply-local": "node --import tsx scripts/places-preview/apply-reviewed-food-local.ts --apply-local-main",
+    "places:quality": "node --import tsx scripts/places-preview/catalog-quality-report.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
