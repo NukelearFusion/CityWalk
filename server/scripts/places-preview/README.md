@@ -292,3 +292,11 @@ See [request examples and validation](PLANNING.md). Client/main API are unchange
 History branch requires expectedRevision on planning PATCH and exposes paginated admin
 history. See PLANNING.md. It is based on updated main plus the administrative API branch;
 the isolated schema includes the main Session model for fresh-migration compatibility.
+
+## Preparing reviewed venue transfer
+
+`npm run places:transfer:plan` compares the ten reviewed OSM venues with local main
+without writes. `npm run places:transfer:rehearse` writes only to a disposable rehearsal
+DB, checks duplicate handling and retained history, and cleans it up. Neither command
+can apply a transfer to main. A separately authorized `places:transfer:apply-local`
+operation makes a backup and writes only to local citywalk; see the same transfer guide. See [comparison and migration prerequisites](../../../docs/integration/reviewed-food-transfer.md).
