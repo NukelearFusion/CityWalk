@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { mountCatalogQuality } from './catalog-quality-router.js';
 import { planningPatch, planningDto } from './planning.js';
 import { mountGenerator } from './generator.js';
 import { mountGeneratorDiagnostics } from './generator-diagnostics.js';
@@ -482,6 +483,20 @@ export function createPlacesApp(
     db,
     { admin, emptyQuery, noBody, resourceId: placeId, transact },
     walkingProvider,
+  );
+  mountCatalogQuality(
+    app,
+    db,
+    admin,
+    rateLimit({
+      windowMs: 60000,
+      limit: 10,
+      skip: () => test,
+      handler: (_req, res) => {
+        res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } });
+      },
+    }),
+    noBody,
   );
   mountGeneratorDiagnostics(
     app,

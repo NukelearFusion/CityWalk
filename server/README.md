@@ -145,3 +145,10 @@ budget or visit duration. See [usage and interpretation](../docs/integration/cat
 reports initial Place exclusions and failed pair/routing attempts. Administrator
 authentication is required; public responses and the client are unchanged. See
 [request example, reason codes and limits](../docs/integration/generator-diagnostics.md).
+
+### Administrative catalogue quality API
+
+Administrators can also read the city-scoped catalogue report through
+`GET /api/v1/admin/catalog/quality?cityId=CITY_ID`. It uses the same checks as
+`places:quality`, with authentication, no-store responses and bounded city size.
+See [HTTP report usage and limits](../docs/integration/catalog-quality.md#administrator-http-report).

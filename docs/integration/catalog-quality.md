@@ -80,3 +80,47 @@ budget/duration issues. Eight places had unknown food schedules; only two of
 those were available: Pierogarnia Stary Młyn and Frontiera. These results describe
 the checked snapshot, not a permanent guarantee. The separate preview contains
 unreviewed inactive imports, so its counts are intentionally higher.
+
+## Administrator HTTP report
+
+`GET /api/v1/admin/catalog/quality?cityId=CITY_ID` exposes the same checks for one
+city in the running Places backend. The main backend mounts it when Places is
+enabled. It requires the existing administrator bearer authentication; public
+endpoints and the client are unchanged.
+
+For the local preview, restart `npm run places:dev` on this branch, then run from
+`server` (replace CITY_ID using the existing administrative Places listing):
+
+```sh
+npm run places:request -- GET '/api/v1/admin/catalog/quality?cityId=CITY_ID'
+```
+
+The helper reads the ignored, short-lived preview token without printing it.
+The HTTP endpoint uses the server's connected database and never switches between
+main and preview databases via query parameters. The existing CLI commands and
+their local connection guards are unchanged.
+
+A successful response is `{data: {city: {id, name}, generatedAt, schemaVersion,
+summary, issues, duplicateCandidates}}`. It includes active and inactive canonical
+Places only in the requested city, not legacy stops or other cities. Provenance
+JSON, administrative history, users, database URLs and credentials are not exported.
+Food schedules are validated but their full contents are not returned.
+
+Access requires an active ADMIN/SUPER_ADMIN account with a valid token and no
+pending password change. All responses through this route have
+`Cache-Control: no-store`. The report has a separate limit of ten requests per
+minute per IP after authentication; the global API rate limit also applies.
+
+`cityId` is required. Unknown, repeated or nested query fields and an unexpected
+body return 400; absent/invalid credentials return 401, a regular user returns 403,
+and an unknown city returns 404 `CITY_NOT_FOUND`. An existing empty city returns
+200 with zero counts. Unexpected database failures use the existing safe error
+handler.
+
+At most 500 Places per city are inspected. A larger catalogue returns 503
+`CATALOG_CAPACITY_EXCEEDED` without a partial report; duplicate comparisons are
+pairwise, so no pagination-based claim of complete detection is made. Reports run
+in a PostgreSQL read-only repeatable-read transaction. No venues, availability,
+history or routes are changed, and no external source/routing requests are made.
+HTTP integration tests cover authentication, validation, city isolation, matching
+and issue counts, data preservation, capacity and rate limits.
