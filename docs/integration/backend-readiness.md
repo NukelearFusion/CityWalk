@@ -74,12 +74,42 @@ when `capabilities.catalogue` is true. Read-only catalogue operations may still
 work. Fix settings through the normal backend configuration process, then restart
 that backend and re-run the check. The command itself changes no settings.
 
+## Configure main-backend walking routes
+
+The main backend needs `ORS_API_KEY` in `apps/api/.env` or its process/hosting
+settings. The tracked `.env.example` contains only an empty setting. Fill the
+existing ignored configuration file; do not overwrite it with the template when
+it already contains database, signing or mail settings. A key configured for the
+separate preview is not automatically used by the main backend.
+
+From `server`, run `npm run backend:check` after setting the key. If the database,
+schema and migration checks pass, a non-empty key makes the configuration ready.
+Restart an already running main backend to load changed settings. To start it,
+use `npm run dev`. The check itself neither starts nor restarts a server.
+
+Configuration readiness alone does not verify the provider. A controlled HTTP
+request to `/api/v1/route-generator` using existing available Places is the next
+check. It sends venue coordinates to the configured walking service and consumes
+provider quota; the generator can make up to six provider calculations per
+request. A failed request should be investigated through the existing
+administrator diagnostics before repeated retries.
+
 ## Local verification snapshot
 
-During implementation, the local main database was reachable, its required schema
+During the initial check, the local main database was reachable, its required schema
 was present and expected migrations were current. Its main-backend walking key was
 not configured, so catalogue readiness passed and route-generation readiness did
 not. This does not imply the separate preview has the same routing configuration.
+
+After configuring the existing local walking key, main readiness returned `ready`.
+A temporary instance of the main HTTP app returned 200 for `/health` and for one
+real-provider route: Pierogarnia Stary Młyn to Cacao Republika, two stops, 96 minutes
+and 130 PLN, with requested start `2027-01-05T13:00:00+01:00`. Geometry and
+request limits were checked. Stary Młyn remained
+`unknown` for opening hours; Cacao Republika was `scheduled_open` for the supplied
+start time. Public Place/route snapshots and planning-history count were unchanged.
+The temporary server was stopped. This is local verification, not a hosted
+production deployment or a guarantee of current venue/provider availability.
 
 ## Tests
 
