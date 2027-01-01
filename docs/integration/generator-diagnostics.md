@@ -114,3 +114,28 @@ HTTP/DB tests cover administrator protection, strict validation, success and pub
 response separation, initial filters, pair constraints, routed distance/time,
 opening hours, provider failure, bounded search, concurrent changes and capacities.
 The existing public generator regression tests run alongside them.
+
+## Administrative summary
+
+Both successful and failed diagnostic responses also include `data.summary`:
+
+- `inventoryInspected`: false when the city is unsupported or the 1,000-Place
+  diagnostic inventory limit prevents inspection. In these cases zero inspected
+  places must not be interpreted as an empty catalogue.
+- `inspectedPlaces` and `placesWithInitialReasons`: numbers of rows actually
+  included in the trace and rows with at least one initial exclusion reason.
+- `initialReasonCounts`: Place counts per initial reason. A Place can have several
+  reasons, so these counts must not be summed to calculate excluded Places.
+- `recordedSequences` and `rejectedSequences`: sequence records in the trace and
+  those with at least one failure reason. These are not provider call counts:
+  fixed-rule rejection makes no provider request, and provider failure may stop
+  before an attempt record is produced.
+- `attemptReasonCounts`: recorded sequence counts per rejection reason, including
+  pair and greedy extension phases. Direction-specific routed sequences remain
+  separate records. Untested sequences are not counted.
+- `selectedStops`: final stop count on success, otherwise zero. Passing earlier
+  attempts do not imply that a route was ultimately returned.
+
+Reason-count maps omit codes with zero occurrences. This summary adds no database
+queries or provider calls, and is only part of the administrator endpoint; public
+generation responses remain unchanged.
