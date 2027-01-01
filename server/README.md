@@ -132,6 +132,13 @@ opening hours. Import never targets the main CityWalk database. See
 Existing preview: run `npm run db:places:migrate`, then restart `npm run places:dev`.
 Fresh preview: follow the linked setup; do not recreate an existing catalogue by accident.
 
+### Catalogue quality
+
+`npm run places:quality` produces a read-only JSON report for the local main
+catalogue; add `-- --preview` to inspect the verified preview instead. It flags
+possible duplicates, unknown/invalid food opening schedules, and missing/invalid
+budget or visit duration. See [usage and interpretation](../docs/integration/catalog-quality.md).
+
 ### Administrative generator diagnostics
 
 `POST /api/v1/admin/route-generator/diagnostics` runs the existing generator and
