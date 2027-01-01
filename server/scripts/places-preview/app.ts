@@ -143,7 +143,13 @@ export function createPlacesApp(
         throw new ApiError(401, 'UNAUTHORIZED', 'Authentication required');
       }
       const user = sub ? await db.user.findUnique({ where: { id: sub } }) : null;
-      if (!user?.isActive || issuedAt < Math.floor(user.tokensValidFrom.getTime() / 1000))
+      // Main authentication requires a verified address; the isolated preview uses
+      // synthetic local administrators and its own short-lived token issuer.
+      if (
+        !user?.isActive ||
+        (tokenIssuer !== issuer && !user.emailVerifiedAt) ||
+        issuedAt < Math.floor(user.tokensValidFrom.getTime() / 1000)
+      )
         throw new ApiError(401, 'UNAUTHORIZED', 'Authentication required');
       if (!['ADMIN', 'SUPER_ADMIN'].includes(user.role) || user.mustChangePassword)
         throw new ApiError(403, 'FORBIDDEN', 'Administrator access required');
