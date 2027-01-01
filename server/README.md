@@ -131,3 +131,10 @@ opening hours. Import never targets the main CityWalk database. See
 [setup, source limitations and timed API example](../docs/integration/osm-food-import.md).
 Existing preview: run `npm run db:places:migrate`, then restart `npm run places:dev`.
 Fresh preview: follow the linked setup; do not recreate an existing catalogue by accident.
+
+### Administrative generator diagnostics
+
+`POST /api/v1/admin/route-generator/diagnostics` runs the existing generator and
+reports initial Place exclusions and failed pair/routing attempts. Administrator
+authentication is required; public responses and the client are unchanged. See
+[request example, reason codes and limits](../docs/integration/generator-diagnostics.md).

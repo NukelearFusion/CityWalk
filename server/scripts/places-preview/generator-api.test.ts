@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { connectPreviewDatabase } from './database.js';
-import { createPlacesApp } from './app.js';
+import { createPlacesApp, issuePreviewToken } from './app.js';
 import { ApiError } from './contracts.js';
 import type { WalkingProvider } from './walking.js';
-import { MAX_CANDIDATES, type generateWalk } from './generator.js';
+import { MAX_CANDIDATES, type generateWalk, type GenerationTrace } from './generator.js';
 const { prisma: db } = connectPreviewDatabase();
 let server: Server, base: string;
+const secret = randomBytes(32);
+let adminToken: string, userToken: string;
+const users: string[] = [];
 const cities: string[] = [],
   places: string[] = [];
 let calls = 0,
@@ -16,6 +19,7 @@ let calls = 0,
   walking = 10,
   failure = false;
 let reverseOnly = false;
+let missingLegs = false;
 let during: (() => Promise<void>) | undefined;
 const provider: WalkingProvider = async (ps) => {
   calls++;
@@ -24,7 +28,9 @@ const provider: WalkingProvider = async (ps) => {
   const visits = ps.reduce((n, p) => n + p.visitDurationMinutes, 0);
   return {
     source: 'openrouteservice',
-    legDurationsMinutes: Array.from({ length: ps.length - 1 }, () => walking / (ps.length - 1)),
+    legDurationsMinutes: missingLegs
+      ? undefined
+      : Array.from({ length: ps.length - 1 }, () => walking / (ps.length - 1)),
     geometry: { type: 'LineString', coordinates: ps.map((p) => [p.longitude, p.latitude]) },
     statistics: {
       distanceMeters: reverseOnly && ps[0]!.latitude < ps[1]!.latitude ? 3001 : distance,
@@ -43,6 +49,7 @@ async function fixture(
   ],
 ) {
   reverseOnly = false;
+  missingLegs = false;
   calls = 0;
   distance = 1000;
   walking = 10;
@@ -103,10 +110,22 @@ async function request(body: unknown, query = '') {
   };
 }
 before(async () => {
+  for (const role of ['ADMIN', 'USER'] as const) {
+    const user = await db.user.create({
+      data: {
+        email: randomUUID() + '@example.test',
+        passwordHash: 'not-a-real-password',
+        displayName: 'Diagnostics test',
+        role,
+      },
+    });
+    users.push(user.id);
+    const token = await issuePreviewToken(user.id, secret);
+    if (role === 'ADMIN') adminToken = token;
+    else userToken = token;
+  }
   await new Promise<void>((resolve) => {
-    server = createPlacesApp(db, randomBytes(32), true, provider).listen(0, '127.0.0.1', () =>
-      resolve(),
-    );
+    server = createPlacesApp(db, secret, true, provider).listen(0, '127.0.0.1', () => resolve());
   });
   const address = server.address();
   assert.ok(address && typeof address !== 'string');
@@ -116,6 +135,7 @@ after(async () => {
   await new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
   await db.place.deleteMany({ where: { id: { in: places } } });
   await db.city.deleteMany({ where: { id: { in: cities } } });
+  await db.user.deleteMany({ where: { id: { in: users } } });
   await db.$disconnect();
 });
 test('anonymous generation returns ordered public Places, provider path/statistics and persists nothing', async () => {
@@ -361,4 +381,218 @@ test('arrival time after previous visits matters and greedy additions cannot run
   });
   assert.equal(r.status, 200);
   assert.equal(r.body.data.stops.length, 2);
+});
+
+async function diagnose(body: unknown, token = adminToken, query = '') {
+  const r = await fetch(base + '/api/v1/admin/route-generator/diagnostics' + query, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  return {
+    status: r.status,
+    cache: r.headers.get('cache-control'),
+    body: (await r.json()) as {
+      data: GenerationTrace & { outcome: string; selectedPlaceIds: string[] };
+    },
+  };
+}
+test('diagnostics requires administrator and validates input before routing', async () => {
+  const f = await fixture();
+  for (const [token, status] of [
+    ['', 401],
+    [userToken, 403],
+    ['invalid', 401],
+  ] as const) {
+    const r = await diagnose(input(f.cityId), token);
+    assert.equal(r.status, status);
+    assert.equal(r.cache, 'no-store');
+  }
+  assert.equal((await diagnose({ ...input(f.cityId), debug: true })).status, 400);
+  assert.equal((await diagnose(input(f.cityId), adminToken, '?debug=1')).status, 400);
+  assert.equal(calls, 0);
+});
+test('diagnostics success has selected IDs and no public response change or writes', async () => {
+  const f = await fixture();
+  const before = await db.route.count();
+  const publicResult = await request(input(f.cityId));
+  const r = await diagnose(input(f.cityId));
+  assert.equal(r.status, 200);
+  assert.equal(r.cache, 'no-store');
+  assert.equal(r.body.data.outcome, 'success');
+  assert.deepEqual(
+    r.body.data.selectedPlaceIds,
+    publicResult.body.data.stops.map((s) => s.place.id),
+  );
+  assert.equal('attempts' in publicResult.body.data, false);
+  assert.equal('providerIdentity' in r.body.data, false);
+  assert.equal(await db.route.count(), before);
+});
+test('diagnostics reports each initial place filter without leaking metadata', async () => {
+  const f = await fixture([
+    ['sightseeing'],
+    ['nature'],
+    ['sightseeing'],
+    ['sightseeing'],
+    ['sightseeing'],
+    ['sightseeing'],
+  ]);
+  await db.place.update({ where: { id: f.ids[0] }, data: { isAvailable: false } });
+  await db.place.update({ where: { id: f.ids[2] }, data: { estimatedCostPln: 100 } });
+  await db.place.update({ where: { id: f.ids[3] }, data: { visitDurationMinutes: 100 } });
+  await db.place.update({ where: { id: f.ids[4] }, data: { address: '' } });
+  const r = await diagnose({ ...input(f.cityId), excludePlaceIds: [f.ids[5]] });
+  const codes = r.body.data.places.flatMap((p: { reasons: string[] }) => p.reasons);
+  for (const c of [
+    'UNAVAILABLE',
+    'CATEGORY_MISMATCH',
+    'INDIVIDUAL_BUDGET',
+    'INDIVIDUAL_VISIT_TIME',
+    'INCOMPLETE_CONTENT',
+    'EXPLICITLY_EXCLUDED',
+  ])
+    assert.ok(codes.includes(c));
+  assert.equal(r.body.data.failureReason, 'INSUFFICIENT_COMPLETE_CANDIDATES');
+  assert.equal(calls, 0);
+});
+test('diagnostics separates combined budget, time and food-role failures', async () => {
+  for (const mode of ['budget', 'time', 'food']) {
+    const f = await fixture(mode === 'food' ? [['food'], ['food']] : undefined);
+    await db.place.updateMany({
+      where: { id: { in: f.ids } },
+      data:
+        mode === 'budget'
+          ? { estimatedCostPln: 40 }
+          : mode === 'time'
+            ? { visitDurationMinutes: 40 }
+            : {},
+    });
+    const r = await diagnose({
+      ...input(f.cityId),
+      budgetPln: 60,
+      categoryIds: mode === 'food' ? ['food'] : ['sightseeing'],
+    });
+    assert.equal(r.body.data.failureReason, 'NO_COMPATIBLE_PAIR');
+    assert.ok(
+      r.body.data.attempts[0]!.reasons.includes(
+        mode === 'budget'
+          ? 'COMBINED_BUDGET'
+          : mode === 'time'
+            ? 'COMBINED_VISIT_TIME'
+            : 'FOOD_ROLE_LIMIT',
+      ),
+    );
+    assert.equal(calls, 0);
+  }
+});
+test('diagnostics reports routed distance and elapsed-time failures', async () => {
+  for (const mode of ['distance', 'time']) {
+    const f = await fixture();
+    if (mode === 'distance') distance = 3001;
+    else walking = 50;
+    const r = await diagnose(input(f.cityId));
+    assert.equal(r.body.data.failureReason, 'NO_FEASIBLE_TESTED_ROUTE');
+    assert.ok(
+      r.body.data.attempts.every((a: { reasons: string[] }) =>
+        a.reasons.includes(mode === 'distance' ? 'WALKING_DISTANCE' : 'ROUTED_TOTAL_TIME'),
+      ),
+    );
+    assert.equal(r.body.data.providerCalls, 2);
+  }
+});
+test('diagnostics identifies closed visits and keeps unknown hours explicit', async () => {
+  const f = await fixture([['food'], ['sightseeing']]);
+  const body = {
+    ...input(f.cityId),
+    categoryIds: ['food', 'sightseeing'],
+    startAt: '2026-12-29T13:00:00+01:00',
+  };
+  const unknown = await diagnose(body);
+  assert.equal(unknown.body.data.outcome, 'success');
+  assert.ok(
+    unknown.body.data.attempts[0]!.openingChecks!.some(
+      (c: { status: string }) => c.status === 'unknown',
+    ),
+  );
+  await db.osmPlaceSource.create({
+    data: {
+      placeId: f.ids[0]!,
+      providerPlaceId: 'diagnostic/' + randomUUID(),
+      details: {
+        openingSchedule: {
+          timezone: 'Europe/Warsaw',
+          weekly: Array.from({ length: 7 }, () => []),
+          exceptions: {},
+          source: 'https://example.test/hours',
+          checkedOn: '2026-12-10',
+        },
+      },
+    },
+  });
+  const closed = await diagnose(body);
+  assert.equal(closed.body.data.outcome, 'failed');
+  assert.ok(
+    closed.body.data.attempts.every((a: { reasons: string[] }) =>
+      a.reasons.includes('CLOSED_DURING_VISIT'),
+    ),
+  );
+});
+test('diagnostics separates provider failure, bounded search and concurrent changes', async () => {
+  const f = await fixture();
+  failure = true;
+  const failed = await diagnose(input(f.cityId));
+  assert.equal(failed.body.data.failureReason, 'WALKING_PROVIDER_UNAVAILABLE');
+  assert.equal(JSON.stringify(failed.body).includes('Upstream detail'), false);
+  assert.equal(failed.body.data.providerCalls, 1);
+  const more = await fixture([['sightseeing'], ['sightseeing'], ['sightseeing'], ['sightseeing']]);
+  distance = 3001;
+  const limited = await diagnose(input(more.cityId));
+  assert.equal(limited.body.data.failureReason, 'ROUTING_SEARCH_LIMIT');
+  assert.equal(limited.body.data.providerCalls, 6);
+  const changed = await fixture();
+  during = async () => {
+    await db.place.update({
+      where: { id: changed.ids[0] },
+      data: { description: 'Changed during generation' },
+    });
+  };
+  const stale = await diagnose(input(changed.cityId));
+  assert.equal(stale.body.data.failureReason, 'PLACES_CHANGED');
+});
+test('diagnostics identifies unsupported cities and candidate overflow', async () => {
+  assert.equal((await diagnose(input('not-a-city'))).body.data.failureReason, 'CITY_NOT_SUPPORTED');
+  const f = await fixture(Array.from({ length: MAX_CANDIDATES + 1 }, () => ['sightseeing']));
+  const r = await diagnose(input(f.cityId));
+  assert.equal(r.body.data.failureReason, 'CANDIDATE_CAPACITY');
+  assert.equal(calls, 0);
+});
+
+test('diagnostics distinguishes missing walking leg times and bounds the inventory', async () => {
+  const f = await fixture();
+  missingLegs = true;
+  const r = await diagnose({ ...input(f.cityId), startAt: '2026-12-29T13:00:00+01:00' });
+  assert.equal(r.body.data.failureReason, 'WALKING_LEG_TIMES_UNAVAILABLE');
+  const large = await fixture();
+  const extra = Array.from({ length: 999 }, (_, i) => ({
+    id: randomUUID(),
+    cityId: large.cityId,
+    name: 'Extra ' + i,
+    description: 'Description',
+    address: 'Address',
+    latitude: 52.4,
+    longitude: 16.9,
+    categoryIds: ['sightseeing' as const],
+    estimatedCostPln: 0,
+    visitDurationMinutes: 10,
+    isAvailable: false,
+  }));
+  await db.place.createMany({ data: extra });
+  places.push(...extra.map((p) => p.id));
+  const cap = await diagnose(input(large.cityId));
+  assert.equal(cap.body.data.failureReason, 'DIAGNOSTIC_CAPACITY');
+  assert.equal(cap.body.data.places.length, 0);
+  assert.equal(calls, 0);
 });
