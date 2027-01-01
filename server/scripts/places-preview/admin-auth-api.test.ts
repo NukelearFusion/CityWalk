@@ -165,3 +165,45 @@ test('main Places administration rechecks verification and token invalidation on
     });
   }
 });
+
+async function requestHeader(base: string, header: string) {
+  const r = await fetch(base + '/api/v1/admin/catalog/quality?cityId=' + cityId, {
+    headers: { Authorization: header },
+  });
+  return { status: r.status, cache: r.headers.get('cache-control') };
+}
+test('Places accepts case-insensitive bearer schemes for main and isolated preview', async () => {
+  const previewToken = await issuePreviewToken(unverifiedId, secret);
+  for (const scheme of ['Bearer', 'bearer', 'BEARER', 'bEaReR']) {
+    assert.equal((await requestHeader(mainBase, scheme + ' ' + verifiedToken)).status, 200);
+    assert.equal((await requestHeader(previewBase, scheme + ' ' + previewToken)).status, 200);
+  }
+});
+test('Places rejects missing, unsupported and ambiguous authorization headers', async () => {
+  for (const header of [
+    '',
+    'Bearer',
+    'Basic ' + verifiedToken,
+    'Bearer ' + verifiedToken + ' extra',
+    'Bearer ' + verifiedToken + ',' + verifiedToken,
+  ]) {
+    const r = await requestHeader(mainBase, header);
+    assert.equal(r.status, 401);
+    assert.equal(r.cache, 'no-store');
+  }
+});
+test('case-insensitive schemes retain main account restrictions and issuer separation', async () => {
+  const previewToken = await issuePreviewToken(unverifiedId, secret);
+  for (const scheme of ['bearer', 'BEARER']) {
+    for (const [token, expected] of [
+      [unverifiedToken, 401],
+      [regularToken, 403],
+      [initialPasswordToken, 403],
+      [disabledToken, 401],
+      [previewToken, 401],
+    ] as const) {
+      assert.equal((await requestHeader(mainBase, scheme + ' ' + token)).status, expected);
+    }
+    assert.equal((await requestHeader(previewBase, scheme + ' ' + verifiedToken)).status, 401);
+  }
+});

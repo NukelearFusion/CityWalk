@@ -127,12 +127,13 @@ export function createPlacesApp(
     res.setHeader('Cache-Control', 'no-store');
     try {
       const authorization = req.headers.authorization;
-      if (!authorization?.startsWith('Bearer '))
-        throw new ApiError(401, 'UNAUTHORIZED', 'Authentication required');
+      // Match the main API's case-insensitive scheme; accept exactly one token.
+      const token = authorization?.match(/^Bearer +([^\s]+)$/i)?.[1];
+      if (!token) throw new ApiError(401, 'UNAUTHORIZED', 'Authentication required');
       let sub: string | undefined;
       let issuedAt = 0;
       try {
-        const { payload } = await jwtVerify(authorization.slice(7), secret, {
+        const { payload } = await jwtVerify(token, secret, {
           algorithms: ['HS256'],
           issuer: tokenIssuer,
           audience: tokenIssuer,
