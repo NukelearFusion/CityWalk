@@ -138,3 +138,10 @@ Fresh preview: follow the linked setup; do not recreate an existing catalogue by
 catalogue; add `-- --preview` to inspect the verified preview instead. It flags
 possible duplicates, unknown/invalid food opening schedules, and missing/invalid
 budget or visit duration. See [usage and interpretation](../docs/integration/catalog-quality.md).
+
+### Administrative generator diagnostics
+
+`POST /api/v1/admin/route-generator/diagnostics` runs the existing generator and
+reports initial Place exclusions and failed pair/routing attempts. Administrator
+authentication is required; public responses and the client are unchanged. See
+[request example, reason codes and limits](../docs/integration/generator-diagnostics.md).

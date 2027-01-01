@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { planningPatch, planningDto } from './planning.js';
 import { mountGenerator } from './generator.js';
+import { mountGeneratorDiagnostics } from './generator-diagnostics.js';
 import cors from 'cors';
 import type { WalkingProvider } from './walking.js';
 import { ApiError, categories, dto, idSchema, notFound } from './contracts.js';
@@ -480,6 +481,21 @@ export function createPlacesApp(
     app,
     db,
     { admin, emptyQuery, noBody, resourceId: placeId, transact },
+    walkingProvider,
+  );
+  mountGeneratorDiagnostics(
+    app,
+    db,
+    admin,
+    rateLimit({
+      windowMs: 60000,
+      limit: 10,
+      skip: () => test,
+      handler: (_req, res) => {
+        res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } });
+      },
+    }),
+    emptyQuery,
     walkingProvider,
   );
   mountGenerator(app, db, emptyQuery, walkingProvider);
