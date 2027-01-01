@@ -1,5 +1,6 @@
 import type { Express, RequestHandler } from 'express';
 import type { PrismaClient } from '../../apps/api/prisma/places-preview/generated/client/index.js';
+import { summarizeGeneration } from './generator-diagnostic-summary.js';
 import { ApiError } from './contracts.js';
 import { generateWalk, generationRequest, newGenerationTrace } from './generator.js';
 import { openRouteService, type WalkingProvider } from './walking.js';
@@ -28,11 +29,22 @@ export function mountGeneratorDiagnostics(
               outcome: 'success',
               selectedPlaceIds: route.stops.map((s) => s.place.id),
               ...trace,
+              summary: summarizeGeneration(
+                trace,
+                route.stops.map((s) => s.place.id),
+              ),
             },
           });
         } catch (error) {
           if (!(error instanceof ApiError) || !trace.failureReason) throw error;
-          res.json({ data: { outcome: 'failed', publicErrorCode: error.code, ...trace } });
+          res.json({
+            data: {
+              outcome: 'failed',
+              publicErrorCode: error.code,
+              ...trace,
+              summary: summarizeGeneration(trace),
+            },
+          });
         }
       } catch (error) {
         next(error);

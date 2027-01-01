@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { connectPreviewDatabase } from './database.js';
 import { createPlacesApp, issuePreviewToken } from './app.js';
+import { summarizeGeneration } from './generator-diagnostic-summary.js';
 import { ApiError } from './contracts.js';
 import type { WalkingProvider } from './walking.js';
 import { MAX_CANDIDATES, type generateWalk, type GenerationTrace } from './generator.js';
@@ -396,7 +397,11 @@ async function diagnose(body: unknown, token = adminToken, query = '') {
     status: r.status,
     cache: r.headers.get('cache-control'),
     body: (await r.json()) as {
-      data: GenerationTrace & { outcome: string; selectedPlaceIds: string[] };
+      data: GenerationTrace & {
+        outcome: string;
+        selectedPlaceIds: string[];
+        summary: ReturnType<typeof summarizeGeneration>;
+      };
     },
   };
 }
@@ -423,6 +428,11 @@ test('diagnostics success has selected IDs and no public response change or writ
   assert.equal(r.status, 200);
   assert.equal(r.cache, 'no-store');
   assert.equal(r.body.data.outcome, 'success');
+  assert.deepEqual(
+    r.body.data.summary,
+    summarizeGeneration(r.body.data, r.body.data.selectedPlaceIds),
+  );
+  assert.equal('summary' in publicResult.body.data, false);
   assert.deepEqual(
     r.body.data.selectedPlaceIds,
     publicResult.body.data.stops.map((s) => s.place.id),
@@ -456,6 +466,7 @@ test('diagnostics reports each initial place filter without leaking metadata', a
   ])
     assert.ok(codes.includes(c));
   assert.equal(r.body.data.failureReason, 'INSUFFICIENT_COMPLETE_CANDIDATES');
+  assert.deepEqual(r.body.data.summary, summarizeGeneration(r.body.data));
   assert.equal(calls, 0);
 });
 test('diagnostics separates combined budget, time and food-role failures', async () => {
