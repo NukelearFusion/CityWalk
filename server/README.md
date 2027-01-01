@@ -160,3 +160,10 @@ matching the main API account guard. Isolated preview test accounts retain their
 separate local-token behavior. See [authentication modes and tests](../docs/integration/places-admin-auth.md).
 Places accepts the Bearer scheme without case sensitivity, while retaining strict
 single-token parsing and all account/token checks.
+
+### Backend readiness
+
+`npm run backend:check` reports database reachability, required table/column
+presence, migration history/checksums and walking-provider configuration. Add
+`-- --preview` to inspect the verified local preview instead. It is read-only and
+makes no external routing calls. See [settings, exit codes and limitations](../docs/integration/backend-readiness.md).
