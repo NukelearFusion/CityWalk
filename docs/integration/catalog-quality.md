@@ -107,7 +107,8 @@ JSON, administrative history, users, database URLs and credentials are not expor
 Food schedules are validated but their full contents are not returned.
 
 Access requires an active ADMIN/SUPER_ADMIN account with a valid token and no
-pending password change. All responses through this route have
+pending password change. In the main backend, the email must also be confirmed;
+the isolated preview uses separate synthetic test accounts. All responses through this route have
 `Cache-Control: no-store`. The report has a separate limit of ten requests per
 minute per IP after authentication; the global API rate limit also applies.
 

@@ -152,3 +152,9 @@ Administrators can also read the city-scoped catalogue report through
 `GET /api/v1/admin/catalog/quality?cityId=CITY_ID`. It uses the same checks as
 `places:quality`, with authentication, no-store responses and bounded city size.
 See [HTTP report usage and limits](../docs/integration/catalog-quality.md#administrator-http-report).
+
+### Places administrator authentication
+
+In the main backend, Places administration requires a confirmed email address,
+matching the main API account guard. Isolated preview test accounts retain their
+separate local-token behavior. See [authentication modes and tests](../docs/integration/places-admin-auth.md).

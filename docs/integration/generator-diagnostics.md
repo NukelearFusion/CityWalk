@@ -22,7 +22,9 @@ only for port 4050 and requires an unexpired local preview token.
 ## Access, limits and safety
 
 - Active ADMIN/SUPER_ADMIN account, valid bearer token and no pending password
-  change are required, using the existing Places administrator middleware.
+  change are required, using the existing Places administrator middleware. In the
+  main backend, the email must also be confirmed; local preview accounts use the
+  separate preview issuer.
 - Responses have `Cache-Control: no-store`; ordinary users receive 403 and missing
   or invalid credentials receive 401 before calculation.
 - Additional limit: 10 diagnostic requests per minute per IP, after authentication;
