@@ -43,3 +43,23 @@ HTTP/PostgreSQL tests use temporary accounts and a random test signing key. They
 cover unverified main access across five administrator paths, verified admin
 access, regular users, disabled accounts, initial-password restrictions, live
 verification/token invalidation checks, and preview/main issuer separation.
+
+## Authorization header compatibility
+
+Places administration accepts the Bearer scheme without case sensitivity,
+matching the main API's handling of scheme case. `Bearer`, `bearer`, `BEARER` and
+mixed-case spellings all authenticate the same single access token. The parser
+accepts one or more spaces between the scheme and token and rejects missing
+credentials, unsupported schemes, whitespace inside the token and extra credentials.
+
+This normalizes only the scheme, not the token: the exact token is still verified
+against the configured signing key, issuer, audience and expiry before account
+checks. It does not introduce cookie, query-string or body authentication. Existing
+main email verification and administrator restrictions, and isolated-preview
+issuer separation remain in force. Authentication failures retain the existing
+401 response and `Cache-Control: no-store`; a verified non-administrator with a
+valid token still receives 403 regardless of scheme case.
+
+Regression HTTP tests first reproduce the lowercase-header rejection, then cover
+valid case variants for main/preview, malformed headers, account restrictions and
+issuer separation. Public routes and response formats are unchanged.

@@ -158,3 +158,5 @@ See [HTTP report usage and limits](../docs/integration/catalog-quality.md#admini
 In the main backend, Places administration requires a confirmed email address,
 matching the main API account guard. Isolated preview test accounts retain their
 separate local-token behavior. See [authentication modes and tests](../docs/integration/places-admin-auth.md).
+Places accepts the Bearer scheme without case sensitivity, while retaining strict
+single-token parsing and all account/token checks.
